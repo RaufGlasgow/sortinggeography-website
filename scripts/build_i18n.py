@@ -291,7 +291,8 @@ def build(root: pathlib.Path = ROOT) -> None:
 import subprocess  # noqa: E402
 
 GAME_SITE = "pipeline/translation/site"
-GAME_APP_L10N = "packages/sort_platform/l10n"
+GAME_APP_L10N = site_i18n.GAME_APP_L10N
+GAME_APP_STAGING = site_i18n.GAME_APP_STAGING
 GAME_LOCALES_JSON = "pipeline/translation/locales.json"
 
 
@@ -325,9 +326,9 @@ def game_state(game: pathlib.Path, ref: str) -> dict:
         text = game_show(game, ref, f"{GAME_SITE}/{site_i18n.arb_name(lg)}")
         if text is not None:
             arbs[lg] = text
-        app_path = f"{GAME_APP_L10N}/{site_i18n.app_arb_name(lg)}"
-        app_text = game_show(game, ref, app_path)
-        if app_text is not None:
+        found = site_i18n.game_app_arb(game, ref, lg)
+        if found is not None:
+            app_path, app_text = found
             try:
                 val = json.loads(app_text).get(site_i18n.SWITCH_ARB_KEY)
             except json.JSONDecodeError as e:
@@ -377,7 +378,8 @@ def pull(game: pathlib.Path, ref: str, root: pathlib.Path = ROOT) -> None:
         label = state["switch_labels"].get(lg)
         if not label:
             raise GameError(
-                f"the game's {GAME_APP_L10N}/{site_i18n.app_arb_name(lg)} at {ref} is missing "
+                f"the game's {GAME_APP_L10N}/{site_i18n.app_arb_name(lg)} "
+                f"(and {GAME_APP_STAGING}/{site_i18n.app_arb_name(lg)}) at {ref} is missing "
                 f"{site_i18n.SWITCH_ARB_KEY!r} (required for {lg} Settings switch label, Story 18.4)"
             )
         pulled_switches[lg] = label
@@ -422,13 +424,14 @@ def check_game(game: pathlib.Path, ref: str, root: pathlib.Path = ROOT) -> list[
         game_label = state["switch_labels"].get(lg)
         if not game_label:
             bad.append(
-                f"the game's {GAME_APP_L10N}/{site_i18n.app_arb_name(lg)} is missing {site_i18n.SWITCH_ARB_KEY!r} "
+                f"the game's {GAME_APP_L10N}/{site_i18n.app_arb_name(lg)} "
+                f"(and {GAME_APP_STAGING}/{site_i18n.app_arb_name(lg)}) is missing {site_i18n.SWITCH_ARB_KEY!r} "
                 f"(required for {lg} Settings switch label, Story 18.4)"
             )
         elif site_switches.get(lg) != game_label:
             bad.append(
                 f"{site_i18n.LANGS_FILE}: switch_labels[{lg!r}] ({site_switches.get(lg)!r}) differs from "
-                f"the game's {GAME_APP_L10N}/{site_i18n.app_arb_name(lg)} ({game_label!r}); "
+                f"the game's {site_i18n.app_arb_name(lg)} ({game_label!r}); "
                 "run scripts/build_i18n.py --pull"
             )
     extra_switches = sorted(set(site_switches) - set(published))

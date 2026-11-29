@@ -1308,14 +1308,14 @@ i18n_unit("published() alone refuses a bad language tag", bad_tag)
 
 # ---- 18.4 pull-and-hold (pm-release 2026-11-20): a page is SERVED only once the game ships its language
 def fake_site_game(root, de_status="in_progress", de_arb=True, en_override=None, drop_key=None, gate_record=True,
-                   de_switch="DE· Share anonymous usage numbers"):
+                   de_switch="DE· Share anonymous usage numbers", extra=None):
     g = pathlib.Path(tempfile.mkdtemp(prefix="sg-game-"))
     site = g / "pipeline/translation/site"
     site.mkdir(parents=True)
     en_text = (root / "src/i18n/site_en.arb").read_text()
+    en = json.loads(en_text)
     (site / "site_en.arb").write_text(en_override if en_override is not None else en_text)
     if de_arb:
-        en = json.loads(en_text)
         de = {"@@locale": "de", **{k: f"DE· {v}" for k, v in en.items() if not k.startswith("@")}}
         if drop_key:
             de.pop(drop_key)
@@ -1327,17 +1327,37 @@ def fake_site_game(root, de_status="in_progress", de_arb=True, en_override=None,
         if isinstance(de_switch, str):
             app_de[site_i18n.SWITCH_ARB_KEY] = de_switch
         (l10n / "app_de.arb").write_text(json.dumps(app_de, ensure_ascii=False))
+    extra = extra or {}
+    for lg, cfg in extra.items():
+        if cfg.get("arb", True):
+            loc_arb = {"@@locale": lg, **{k: f"{lg}· {v}" for k, v in en.items() if not k.startswith("@")}}
+            (site / site_i18n.arb_name(lg)).write_text(json.dumps(loc_arb, ensure_ascii=False))
+        sw = cfg.get("switch", f"{lg}· Share anonymous usage numbers")
+        if sw is not None:
+            app_dir = g / ("pipeline/translation/staging" if cfg.get("app_dir") == "staging" else "packages/sort_platform/l10n")
+            app_dir.mkdir(parents=True, exist_ok=True)
+            app_arb = {"@@locale": lg}
+            if isinstance(sw, str):
+                app_arb[site_i18n.SWITCH_ARB_KEY] = sw
+            (app_dir / site_i18n.app_arb_name(lg)).write_text(json.dumps(app_arb, ensure_ascii=False))
     if gate_record is not None:
+        import hashlib
+        rec = {}
         if gate_record:
-            import hashlib
-            rec = {lg: {"sha256": hashlib.sha256((site / site_i18n.arb_name(lg)).read_bytes()).hexdigest()}
-                   for lg in ("de",) if (site / site_i18n.arb_name(lg)).exists()}
-            if gate_record == "stale" and rec:
+            if (site / site_i18n.arb_name("de")).exists():
+                rec["de"] = {"sha256": hashlib.sha256((site / site_i18n.arb_name("de")).read_bytes()).hexdigest()}
+            if gate_record == "stale" and "de" in rec:
                 rec["de"]["sha256"] = "0" * 64
-        else:
-            rec = {}
+        for lg, cfg in extra.items():
+            g_flag = cfg.get("gate", True)
+            p = site / site_i18n.arb_name(lg)
+            if g_flag and p.exists():
+                rec[lg] = {"sha256": "0" * 64 if g_flag == "stale" else hashlib.sha256(p.read_bytes()).hexdigest()}
         (site / "gates.json").write_text(json.dumps(rec))
-    (g / "pipeline/translation/locales.json").write_text(json.dumps({"de": {"status": de_status}, "fr": {"status": "in_progress"}}))
+    locales = {"de": {"status": de_status}, "fr": {"status": "in_progress"}}
+    for lg, cfg in extra.items():
+        locales[lg] = {"status": cfg.get("status", "in_progress")}
+    (g / "pipeline/translation/locales.json").write_text(json.dumps(locales))
     for cmd in (["init", "-q", "-b", "main"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x"]):
         subprocess.run(["git", "-C", str(g), *cmd], check=True)
     return g
@@ -1438,6 +1458,152 @@ hold_case("switch_labels drifts from game app_de.arb: --game red", {}, [PULL, la
     (r / "src/site_languages.json").write_text(json.dumps({
         "published": ["de"], "served": [], "switch_labels": {"de": "Wrong label"},
     })))], True)
+
+
+def held_pt(g, r):
+    assert "pt-pt" in (r / ".assetsignore").read_text().split(), "/pt-pt/ must be in .assetsignore"
+    assert (r / "pt-pt/index.html").exists(), "pt-pt/index.html must be built"
+    assert 'hreflang="pt-PT"' not in (r / "index.html").read_text(), "no hreflang to a held staged page"
+    assert "/pt-pt/</loc>" not in (r / "sitemap.xml").read_text(), "a held staged page is not in the sitemap"
+    assert site_i18n.switch_label("pt-PT", r) == "Partilhar dados de utilização anónimos"
+
+
+hold_case(
+    "staged-only locale (app ARB in staging/, not l10n/): page built and HELD",
+    {"de_arb": False, "de_switch": None,
+     "extra": {"pt-PT": {"app_dir": "staging", "status": "in_progress",
+                         "switch": "Partilhar dados de utilização anónimos"}}},
+    [PULL], False, held_pt,
+)
+hold_case(
+    "shipped locale SERVED while staged-only locale stays built and HELD",
+    {"de_status": "shipped",
+     "extra": {"pt-PT": {"app_dir": "staging", "status": "in_progress",
+                         "switch": "Partilhar dados de utilização anónimos"}}},
+    [PULL], False, lambda g, r: (served_de(g, r), held_pt(g, r)),
+)
+
+
+def staged_app_arb_missing_in_both():
+    root = copy_site()
+    g = fake_site_game(root, de_arb=False, de_switch=None,
+                       extra={"pt-PT": {"status": "in_progress", "switch": None}})
+    try:
+        _without_switch(root)
+        try:
+            build_i18n.pull(g, "main", root)
+            ok, msg = False, "pull succeeded despite app_pt_PT.arb missing in both l10n/ and staging/"
+        except build_i18n.GameError as e:
+            msg = str(e)
+            ok = ("packages/sort_platform/l10n/app_pt_PT.arb" in msg
+                  and "pipeline/translation/staging/app_pt_PT.arb" in msg
+                  and site_i18n.SWITCH_ARB_KEY in msg
+                  and not (root / "pt-pt/index.html").exists())
+    finally:
+        shutil.rmtree(g)
+        shutil.rmtree(root)
+    print(f"{'ok  ' if ok else 'FAIL'} hold     {'red  ' if ok else 'green'} app ARB missing in both l10n/ and staging/: --pull raises clear error"
+          + ("" if ok else f"  <- {msg}"))
+    if not ok:
+        failures.append("hold: app ARB missing in both l10n/ and staging/")
+
+
+staged_app_arb_missing_in_both()
+
+
+def not_built_pt(g, r):
+    assert not (r / "pt-pt/index.html").exists(), "an ungated staged site ARB was built into a page"
+
+
+hold_case(
+    "staged-only locale whose site ARB is not in gates.json: not built",
+    {"de_arb": False, "de_switch": None,
+     "extra": {"pt-PT": {"app_dir": "staging", "status": "in_progress", "gate": False}}},
+    [PULL, not_built_pt], True,
+)
+
+
+def features_switch_staged_cases():
+    # 1. Staged-only locale: compare_switch_labels reads staging/ and stays green.
+    root = copy_site()
+    g = fake_site_game(root, de_arb=False, de_switch=None,
+                       extra={"pt-PT": {"app_dir": "staging", "status": "in_progress",
+                                        "switch": "Partilhar dados de utilização anónimos"}})
+    try:
+        PULL(g, root)
+        bad = build_features.compare_switch_labels(g, "main", root)
+        ok = not bad
+    finally:
+        shutil.rmtree(g)
+        shutil.rmtree(root)
+    print(f"{'ok  ' if ok else 'FAIL'} features {'green' if ok else 'red  '} compare_switch_labels: staged-only locale in staging/ passes"
+          + ("" if ok else f"  <- {bad[:2]}"))
+    if not ok:
+        failures.append("features: compare_switch_labels staged-only locale")
+
+    # 2. Shipped (l10n/) + staged-only (staging/): both pass together.
+    root = copy_site()
+    g = fake_site_game(root, de_status="shipped",
+                       extra={"pt-PT": {"app_dir": "staging", "status": "in_progress",
+                                        "switch": "Partilhar dados de utilização anónimos"}})
+    try:
+        PULL(g, root)
+        bad = build_features.compare_switch_labels(g, "main", root)
+        ok = not bad
+    finally:
+        shutil.rmtree(g)
+        shutil.rmtree(root)
+    print(f"{'ok  ' if ok else 'FAIL'} features {'green' if ok else 'red  '} compare_switch_labels: shipped in l10n/ + staged in staging/ pass"
+          + ("" if ok else f"  <- {bad[:2]}"))
+    if not ok:
+        failures.append("features: compare_switch_labels l10n + staging")
+
+    # 3. Staged-only locale whose switch_labels drifts: red and names staging/ path.
+    root = copy_site()
+    g = fake_site_game(root, de_arb=False, de_switch=None,
+                       extra={"pt-PT": {"app_dir": "staging", "status": "in_progress",
+                                        "switch": "Partilhar dados de utilização anónimos"}})
+    try:
+        PULL(g, root)
+        (root / "src/site_languages.json").write_text(json.dumps({
+            "published": ["pt-PT"], "served": [], "switch_labels": {"pt-PT": "Wrong label"},
+        }), encoding="utf-8")
+        bad = build_features.compare_switch_labels(g, "main", root)
+        msg = " | ".join(bad)
+        ok = (bool(bad)
+              and "pipeline/translation/staging/app_pt_PT.arb" in msg
+              and "Wrong label" in msg)
+    finally:
+        shutil.rmtree(g)
+        shutil.rmtree(root)
+    print(f"{'ok  ' if ok else 'FAIL'} features {'red  ' if ok else 'green'} compare_switch_labels: staged-only drift goes red naming staging/"
+          + ("" if ok else f"  <- {msg}"))
+    if not ok:
+        failures.append("features: compare_switch_labels staged drift")
+
+    # 4. App ARB missing in both l10n/ and staging/: red and names both directories.
+    root = copy_site()
+    g = fake_site_game(root, de_arb=False, de_switch=None,
+                       extra={"pt-PT": {"status": "in_progress", "switch": None}})
+    try:
+        (root / "src/site_languages.json").write_text(json.dumps({
+            "published": ["pt-PT"], "served": [], "switch_labels": {"pt-PT": "Any label"},
+        }), encoding="utf-8")
+        bad = build_features.compare_switch_labels(g, "main", root)
+        msg = " | ".join(bad)
+        ok = (bool(bad)
+              and "packages/sort_platform/l10n/app_pt_PT.arb" in msg
+              and "pipeline/translation/staging/app_pt_PT.arb" in msg)
+    finally:
+        shutil.rmtree(g)
+        shutil.rmtree(root)
+    print(f"{'ok  ' if ok else 'FAIL'} features {'red  ' if ok else 'green'} compare_switch_labels: app ARB missing in both goes red naming both"
+          + ("" if ok else f"  <- {msg}"))
+    if not ok:
+        failures.append("features: compare_switch_labels missing in both")
+
+
+features_switch_staged_cases()
 
 
 def bad_game_case(name, game_for, ref):

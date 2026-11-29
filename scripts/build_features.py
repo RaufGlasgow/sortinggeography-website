@@ -763,11 +763,14 @@ def compare_switch_labels(game: pathlib.Path, ref: str = "origin/main", root: pa
     bad = []
     labels = site_i18n.switch_labels(root)
     for lg in site_i18n.published(root):
-        path = f"packages/sort_platform/l10n/{site_i18n.app_arb_name(lg)}"
-        raw = game_show(game, ref, path)
-        if raw is None:
-            bad.append(f"{game}: cannot read {path} at {ref} (needed for {lg} Settings switch label)")
+        found = site_i18n.game_app_arb(game, ref, lg)
+        if found is None:
+            name = site_i18n.app_arb_name(lg)
+            bad.append(f"{game}: cannot read {site_i18n.GAME_APP_L10N}/{name} "
+                       f"(or {site_i18n.GAME_APP_STAGING}/{name}) at {ref} "
+                       f"(needed for {lg} Settings switch label)")
             continue
+        path, raw = found
         try:
             val = json.loads(raw).get(site_i18n.SWITCH_ARB_KEY)
         except json.JSONDecodeError as e:

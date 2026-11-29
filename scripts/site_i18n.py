@@ -23,6 +23,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 I18N = "src/i18n"
 LANGS_FILE = "src/site_languages.json"
 SWITCH_ARB_KEY = "settingsShareUsage"
+GAME_APP_L10N = "packages/sort_platform/l10n"
+GAME_APP_STAGING = "pipeline/translation/staging"
+GAME_APP_DIRS = (GAME_APP_L10N, GAME_APP_STAGING)
 
 
 def arb_name(lang: str) -> str:
@@ -32,8 +35,23 @@ def arb_name(lang: str) -> str:
 
 
 def app_arb_name(lang: str) -> str:
-    """app_pt_PT.arb: the game's app ARB name in packages/sort_platform/l10n/ (Story 18.4)."""
+    """app_pt_PT.arb: the game's app ARB name in packages/sort_platform/l10n/ or pipeline/translation/staging/ (Story 18.4)."""
     return f"app_{lang.replace('-', '_')}.arb"
+
+
+def game_app_arb(game: pathlib.Path, ref: str, lang: str) -> tuple[str, str] | None:
+    """Read a locale's app_<tag>.arb from the game repo at ref: l10n/ first, then staging/.
+
+    Returns (repo_relative_path, text) for the first directory that contains the file,
+    or None if absent in both.
+    """
+    name = app_arb_name(lang)
+    for directory in GAME_APP_DIRS:
+        path = f"{directory}/{name}"
+        r = subprocess.run(["git", "-C", str(game), "show", f"{ref}:{path}"], capture_output=True, text=True)
+        if r.returncode == 0:
+            return path, r.stdout
+    return None
 
 
 def arb_path(lang: str, root: pathlib.Path = ROOT) -> pathlib.Path:
