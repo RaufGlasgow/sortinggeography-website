@@ -3997,6 +3997,7 @@ def _check_how_to_play() -> None:
         alt_keys = [k for k in htp_keys if "Alt" in k]
         assert len(alt_keys) == len(HTP_FILES), f"expected {len(HTP_FILES)} alt keys, got {len(alt_keys)}"
         assert rendered_alts == [en_arb[k] for k in alt_keys], "rendered alt texts do not match site_en.arb"
+        assert '<ol class="a-htp" role="list">' in sec, 'index.html #how-to-play must use <ol class="a-htp" role="list">'
         steps = re.findall(r'<span class="a-st-n" aria-hidden="true">(\d+)</span>', sec)
         assert steps == ["1", "2", "3", "4", "5", "6"], f"expected 6 numbered steps, got {steps}"
         for lang in site_i18n.published(ROOT):
@@ -4086,7 +4087,39 @@ def _check_how_to_play() -> None:
             shutil.rmtree(root)
 
     _run_case("language missing all how-to-play keys -> section omitted, no English, build reports it", False, lambda: missing_keys_omitted(True))
-    _run_case("language missing some how-to-play keys (partial) -> section omitted, no English", False, lambda: missing_keys_omitted(False))
+
+    def partial_keys_rejected():
+        root = copy_site(strip_langs=True)
+        try:
+            htp_keys = site_i18n.HOW_TO_PLAY_KEYS
+            drop = set(htp_keys[1:])
+            en = site_i18n.strings("en", root)
+            partial_arb = {"@@locale": "de", **{k: f"DE· {v}" for k, v in en.items() if k not in drop}}
+            if build_i18n._complete(json.dumps(partial_arb), set(en)):
+                return []
+            with contextlib.redirect_stdout(io.StringIO()):
+                publish(root, "de", change=lambda a: [a.pop(k, None) for k in drop])
+            return i18n_problems(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run_case("language with partial how-to-play keys -> rejected (red)", True, partial_keys_rejected)
+
+    def empty_htp_value_rejected():
+        root = copy_site(strip_langs=True)
+        try:
+            htp_key = site_i18n.HOW_TO_PLAY_KEYS[-1]
+            en = site_i18n.strings("en", root)
+            empty_arb = {"@@locale": "de", **{k: ("   " if k == htp_key else f"DE· {v}") for k, v in en.items()}}
+            if build_i18n._complete(json.dumps(empty_arb), set(en)):
+                return []
+            with contextlib.redirect_stdout(io.StringIO()):
+                publish(root, "de", change=lambda a: a.__setitem__(htp_key, "   "))
+            return i18n_problems(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run_case("language with empty/whitespace how-to-play value -> rejected (red)", True, empty_htp_value_rejected)
 
     def missing_keys_hand_inserted():
         root = copy_site(strip_langs=True)

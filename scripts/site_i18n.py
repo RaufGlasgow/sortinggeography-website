@@ -27,10 +27,9 @@ GAME_APP_L10N = "packages/sort_platform/l10n"
 GAME_APP_STAGING = "pipeline/translation/staging"
 GAME_APP_DIRS = (GAME_APP_L10N, GAME_APP_STAGING)
 
-# Illustrated How to play section keys: required in site_en.arb; optional in
-# non-English site_<lang>.arb until the game's translation pipeline supplies
-# them (a language lacking any of these keys omits the section rather than
-# showing English text).
+# Illustrated How to play section keys: required in site_en.arb; all-or-nothing
+# in non-English site_<lang>.arb until the game's translation pipeline supplies
+# them (0 keys present omits the section; partial presence or empty values fail).
 HOW_TO_PLAY_KEYS = (
     "howToPlayStep1Title",
     "howToPlayStep1Body",
@@ -104,10 +103,21 @@ def strings(lang: str, root: pathlib.Path = ROOT) -> dict[str, str]:
     if not p.exists():
         raise SystemExit(f"{p.relative_to(root)}: missing (language {lang} is published)")
     got = {k: v for k, v in _load(str(p)).items() if not k.startswith("@")}
-    missing = sorted((set(en) - OPTIONAL_KEYS) - set(got))
+    present_opt = set(got) & OPTIONAL_KEYS
+    required = set(en) if present_opt else (set(en) - OPTIONAL_KEYS)
+    missing = sorted(required - set(got))
     extra = sorted(set(got) - set(en))
-    if missing or extra:
-        raise SystemExit(f"{p.relative_to(root)}: missing {missing}, unknown {extra}")
+    empty_opt = sorted(
+        k for k in present_opt
+        if not isinstance(got[k], str) or not got[k].strip()
+    )
+    if missing or extra or empty_opt:
+        parts = []
+        if missing or extra:
+            parts.append(f"missing {missing}, unknown {extra}")
+        if empty_opt:
+            parts.append(f"empty {empty_opt}")
+        raise SystemExit(f"{p.relative_to(root)}: {'; '.join(parts)}")
     return got
 
 

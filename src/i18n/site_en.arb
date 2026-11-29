@@ -124,15 +124,15 @@
   "@howToPlayStep5Alt": {
     "description": "Alt text for the step 5 Difficulty levels picture (06-levels.jpg)."
   },
-  "howToPlayStep6Title": "Tap a country to learn about it",
+  "howToPlayStep6Title": "Learn about each new country",
   "@howToPlayStep6Title": {
     "description": "How to play step 6 heading."
   },
-  "howToPlayStep6Body": "Tap a country's flag to open its card. You see where it sits on the map, along with its capital, population, land area, and a world rank.",
+  "howToPlayStep6Body": "When you meet a new country, its card appears with its map location, capital, population, land area, and a standout rank such as 3rd of 194 for highest point. Tap a country's flag on its card or after a reveal to open its full page on sortinggeography.com.",
   "@howToPlayStep6Body": {
-    "description": "How to play step 6 explanation beside the country card screenshot."
+    "description": "How to play step 6 explanation beside the country card screenshot. Keep sortinggeography.com untranslated. Never say 'world rank' or 'in the world': state the standout rank as Nth of N for a question."
   },
-  "howToPlayStep6Alt": "A country card for Pakistan showing its flag, location on a world map, capital, population, land area, and a world rank.",
+  "howToPlayStep6Alt": "A country card for Pakistan showing its flag, location on a world map, capital, population, land area, and its rank: 3rd of 194 for highest point.",
   "@howToPlayStep6Alt": {
     "description": "Alt text for the step 6 country card picture (07-card.jpg)."
   },

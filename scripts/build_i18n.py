@@ -131,7 +131,7 @@ def how_to_play_html(lang: str, s: dict[str, str], rp: str, lp: str, root: pathl
     return (
         f'\n\n    <section class="a-sec" id="how-to-play">\n'
         f'      <h2>{safe(s["howToPlayTitle"], rp, lp)}</h2>\n'
-        f'      <ol class="a-htp">\n'
+        f'      <ol class="a-htp" role="list">\n'
         f'{steps_html}\n'
         f'      </ol>\n'
         f'    </section>'
@@ -291,6 +291,9 @@ def gates(root: pathlib.Path = ROOT) -> list[str]:
         else:
             ok_same = raw_ok
         for k, v in s.items():
+            if not isinstance(v, str) or not v.strip():
+                bad.append(f"site_{lang}.arb {k}: empty value")
+                continue
             if v == en[k] and ok_same.get(k) != en[k]:
                 bad.append(f"site_{lang}.arb {k}: still the English text ({v[:60]!r}); translate it or list it "
                            f"in {ALLOW} for {lang}")
@@ -530,8 +533,16 @@ def passed(state: dict, lang: str) -> bool:
 
 
 def _complete(text: str, en_keys: set[str]) -> bool:
-    got = {k for k in json.loads(text) if not k.startswith("@")}
-    return (en_keys - site_i18n.OPTIONAL_KEYS) <= got
+    got = {k: v for k, v in json.loads(text).items() if not k.startswith("@")}
+    got_keys = set(got)
+    present_opt = got_keys & site_i18n.OPTIONAL_KEYS
+    if present_opt:
+        if not (site_i18n.OPTIONAL_KEYS <= got_keys):
+            return False
+        if any(not isinstance(got[k], str) or not got[k].strip() for k in site_i18n.OPTIONAL_KEYS):
+            return False
+        return en_keys <= got_keys
+    return (en_keys - site_i18n.OPTIONAL_KEYS) <= got_keys
 
 
 def plan(state: dict, root: pathlib.Path = ROOT) -> tuple[list[str], list[str]]:
