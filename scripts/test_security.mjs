@@ -17,9 +17,9 @@ function served(ext, dir = '') {
   return readdirSync(new URL(dir || '.', SITE), { withFileTypes: true }).flatMap((e) => {
     const rel = dir + e.name;
     if (e.isDirectory()) {
-      return NOT_SERVED.has(e.name) || IGNORED.has(e.name) || e.name.startsWith('.') ? [] : served(ext, rel + '/');
+      return NOT_SERVED.has(e.name) || (dir === '' && IGNORED.has(e.name)) || e.name.startsWith('.') ? [] : served(ext, rel + '/');
     }
-    return rel.endsWith(ext) && !IGNORED.has(e.name) ? [rel] : [];
+    return rel.endsWith(ext) && !(dir === '' && IGNORED.has(e.name)) ? [rel] : [];
   });
 }
 
@@ -225,9 +225,9 @@ function servedFiles(dir = '') {
   return readdirSync(new URL(dir || '.', SITE), { withFileTypes: true }).flatMap((e) => {
     const rel = dir + e.name;
     if (e.isDirectory()) {
-      return NOT_SERVED.has(e.name) || IGNORED.has(e.name) || e.name.startsWith('.') ? [] : servedFiles(rel + '/');
+      return NOT_SERVED.has(e.name) || (dir === '' && IGNORED.has(e.name)) || e.name.startsWith('.') ? [] : servedFiles(rel + '/');
     }
-    return IGNORED.has(e.name) ? [] : [rel];
+    return dir === '' && IGNORED.has(e.name) ? [] : [rel];
   });
 }
 const FONT_FILE = /\.(woff2?|ttf|otf|eot)$/i;

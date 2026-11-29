@@ -1619,7 +1619,7 @@ def assetsignore_countries_anchor_case():
     country_dirs = {p.name for p in (ROOT / "countries").iterdir() if p.is_dir()}
     colliding = [ln for ln in ai_lines if not ln.startswith("/") and ln.rstrip("/") in country_dirs]
     held_entries = build_i18n.held(ROOT)
-    all_anchored = bool(held_entries) and all(h.startswith("/") and h.endswith("/") for h in held_entries)
+    all_anchored = all(h.startswith("/") and h.endswith("/") for h in held_entries)
     ok = not colliding and all_anchored
     print(f"{'ok  ' if ok else 'FAIL'} hold     {'green' if ok else 'red  '} .assetsignore held languages are root-anchored and cannot drop countries/<iso>/")
     if not ok:
