@@ -143,6 +143,8 @@ def render(lang: str, root: pathlib.Path = ROOT, page: str = "index") -> str:
         if name == "@country":
             return html.escape(c["countries"][arg])
         if name == "@alternates":
+            if lang != "en" and lang not in langs:
+                return ""
             return alternates(page, langs)
         if name == "@englishPrivacy":
             return english_privacy(root, rp)

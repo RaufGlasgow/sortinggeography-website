@@ -1380,7 +1380,13 @@ def hold_case(name, game_kw, steps, expect_red, inspect=None):
         try:
             for step in steps:
                 step(g, root)
-            bad = build_i18n.check_game(g, "main", root) + build_launch.check(root, now_ms=EARLY)
+            bad = (build_i18n.check_game(g, "main", root)
+                   + build_launch.check(root, now_ms=EARLY)
+                   + build_seo.check(root)
+                   + build_features.check(root)
+                   + check_platform.check(check_platform.targets(root), root)
+                   + check_comments.check(root)
+                   + broken_links(root))
             if inspect and not bad:
                 inspect(g, root)
         except SystemExit as e:
@@ -1406,12 +1412,15 @@ def held_de(g, r):
     assert "de" in (r / ".assetsignore").read_text().split(), "/de/ must be in .assetsignore"
     assert (r / "de/index.html").exists(), "built"
     assert "hreflang=\"de\"" not in (r / "index.html").read_text(), "no hreflang to a held page"
+    assert 'rel="alternate" hreflang=' not in (r / "de/index.html").read_text(), "no hreflang on a held page"
+    assert 'rel="alternate" hreflang=' not in (r / "de/support/index.html").read_text(), "no hreflang on a held support page"
     assert "/de/</loc>" not in (r / "sitemap.xml").read_text(), "a held page is not in the sitemap"
 
 
 def served_de(g, r):
     assert "de" not in (r / ".assetsignore").read_text().split(), "/de/ served"
     assert "hreflang=\"de\"" in (r / "index.html").read_text()
+    assert "hreflang=\"de\"" in (r / "de/index.html").read_text()
     assert "/de/</loc>" in (r / "sitemap.xml").read_text()
 
 
@@ -1464,6 +1473,8 @@ def held_pt(g, r):
     assert "pt-pt" in (r / ".assetsignore").read_text().split(), "/pt-pt/ must be in .assetsignore"
     assert (r / "pt-pt/index.html").exists(), "pt-pt/index.html must be built"
     assert 'hreflang="pt-PT"' not in (r / "index.html").read_text(), "no hreflang to a held staged page"
+    assert 'rel="alternate" hreflang=' not in (r / "pt-pt/index.html").read_text(), "no hreflang on a held staged page"
+    assert 'rel="alternate" hreflang=' not in (r / "pt-pt/support/index.html").read_text(), "no hreflang on a held staged support page"
     assert "/pt-pt/</loc>" not in (r / "sitemap.xml").read_text(), "a held staged page is not in the sitemap"
     assert site_i18n.switch_label("pt-PT", r) == "Partilhar dados de utilização anónimos"
 
