@@ -148,7 +148,11 @@ def cldr(lang: str, ms: int, isos: tuple[str, ...] = ()) -> dict:
 def fill(template: str, **values: str) -> str:
     """ICU-style {name} placeholders, all of which must be supplied."""
     def sub(m):
-        if m.group(1) not in values:
-            raise SystemExit(f"string {template!r}: no value for {{{m.group(1)}}}")
-        return values[m.group(1)]
-    return re.sub(r"\{([A-Za-z]+)\}", sub, template)
+        name, dot = m.group(1), m.group(2) or ""
+        if name not in values:
+            raise SystemExit(f"string {template!r}: no value for {{{name}}}")
+        val = values[name]
+        # Avoid a doubled period when a localized value (e.g. Russian CLDR date
+        # "10 декабря 2026 г.") already ends with "." before a template ".".
+        return val + ("" if dot and val.endswith(".") else dot)
+    return re.sub(r"\{([A-Za-z]+)\}(\.(?!\.))?", sub, template)

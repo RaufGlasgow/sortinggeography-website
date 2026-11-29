@@ -120,6 +120,16 @@ def out_platforms(stores=STORES) -> str:
     return f" on {PLATFORMS_SHORT}" if all_linked(stores) else ""
 
 
+def _end_period(text: str, lang: str = "en") -> str:
+    """Append an ASCII full stop unless the text is already punctuated or CJK."""
+    if not text or text[-1] in ".。!?！？":
+        return text
+    if lang.split("-")[0] in {"ja", "zh", "ko"} or re.search(
+            r"[\u3000-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]$", text):
+        return text
+    return text + "."
+
+
 def regions(ms: int, stores=STORES, lang: str = "en", root: pathlib.Path = ROOT,
             root_prefix: str | None = None) -> dict[str, str]:
     """name -> generated HTML, in the page's language (Story 18.4). Every launch
@@ -136,6 +146,7 @@ def regions(ms: int, stores=STORES, lang: str = "en", root: pathlib.Path = ROOT,
                     for k, n in units)
     f = site_i18n.fill
     out_line = f(s["launchOutNowOn"], platforms=plat) if linked else s["launchOutNow"]
+    out_text = _end_period(out_line, lang)
     return {
         "hero-chip": (f'<span class="tag only-pre">{e(f(s["launchChip"], date=c["chip"]))}</span>'
                       f'<span class="tag only-post">{e(s["launchOutNow"])}</span>'),
@@ -150,7 +161,7 @@ def regions(ms: int, stores=STORES, lang: str = "en", root: pathlib.Path = ROOT,
             f'<div class="countdown" data-release="{ms}" hidden aria-hidden="true">{tiles}</div>'
             '</div>'
             '<div class="only-post">'
-            f'<p class="launch-date">{e(out_line)}.</p>'
+            f'<p class="launch-date">{e(out_text)}</p>'
             f'{badges(stores, s, rp)}'
             '</div>'
             '</div>'),
@@ -169,7 +180,7 @@ def regions(ms: int, stores=STORES, lang: str = "en", root: pathlib.Path = ROOT,
             f'<p class="a-play-cta"><a class="btn btn-sm" href="{rp}#notify">{e(s["navGetNotified"])}</a></p>'
             '</div>'
             '<div class="only-post">'
-            f'<p class="ls-out">{e(out_line)}.</p>'
+            f'<p class="ls-out">{e(out_text)}</p>'
             f'{badges(stores, s, rp)}'
             '</div>'
             '</div>'),

@@ -26,7 +26,7 @@ const IGNORED = new Set(readFileSync(new URL('.assetsignore', SITE), 'utf8').spl
 function servedPages(dir = '') {
   return readdirSync(new URL(dir || '.', SITE), { withFileTypes: true }).flatMap((e) => {
     const rel = dir + e.name;
-    if (e.isDirectory()) return NOT_SERVED.has(e.name) || IGNORED.has(e.name) || e.name.startsWith('.') ? [] : servedPages(rel + '/');
+    if (e.isDirectory()) return NOT_SERVED.has(e.name) || (dir === '' && IGNORED.has(e.name)) || e.name.startsWith('.') ? [] : servedPages(rel + '/');
     return e.name.endsWith('.html') ? [rel] : [];
   });
 }

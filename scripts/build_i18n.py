@@ -249,9 +249,10 @@ ASSETSIGNORE = ".assetsignore"
 
 
 def held(root: pathlib.Path = ROOT) -> list[str]:
-    """Built language folders that are not served yet: each must be in .assetsignore."""
+    """Built language folders that are not served yet: each must be root-anchored in .assetsignore (e.g. /de/)
+    so Cloudflare Workers Static Assets does not also drop countries/<iso>/."""
     s = set(site_i18n.served(root))
-    return [site_i18n.folder(lg).rstrip("/") for lg in site_i18n.published(root) if lg not in s]
+    return ["/" + site_i18n.folder(lg) for lg in site_i18n.published(root) if lg not in s]
 
 
 def _lines(f: pathlib.Path) -> set[str]:

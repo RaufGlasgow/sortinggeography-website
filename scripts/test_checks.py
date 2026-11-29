@@ -1442,7 +1442,9 @@ PULL = lambda g, r: (_without_switch(r), build_i18n.pull(g, "main", r))
 
 
 def held_de(g, r):
-    assert "de" in (r / ".assetsignore").read_text().split(), "/de/ must be in .assetsignore"
+    lines = (r / ".assetsignore").read_text().split()
+    assert "/de/" in lines, "/de/ must be root-anchored in .assetsignore"
+    assert "de" not in lines, "unanchored 'de' in .assetsignore would also drop countries/de/"
     assert (r / "de/index.html").exists(), "built"
     assert "hreflang=\"de\"" not in (r / "index.html").read_text(), "no hreflang to a held page"
     assert 'rel="alternate" hreflang=' not in (r / "de/index.html").read_text(), "no hreflang on a held page"
@@ -1451,7 +1453,8 @@ def held_de(g, r):
 
 
 def served_de(g, r):
-    assert "de" not in (r / ".assetsignore").read_text().split(), "/de/ served"
+    lines = (r / ".assetsignore").read_text().split()
+    assert "/de/" not in lines and "de" not in lines, "/de/ served"
     assert "hreflang=\"de\"" in (r / "index.html").read_text()
     assert "hreflang=\"de\"" in (r / "de/index.html").read_text()
     assert "/de/</loc>" in (r / "sitemap.xml").read_text()
@@ -1466,7 +1469,9 @@ hold_case("...and the next pull drops /de/ out of the served set",
 hold_case("served set hand-edited to include a held German", {}, [PULL, lambda g, r: (
     (r / "src/site_languages.json").write_text(json.dumps({"published": ["de"], "served": ["de"]})),
     build_i18n.build(r))], True)
-hold_case("de removed from .assetsignore by hand while held", {}, [PULL, lambda g, r: edit(r, ".assetsignore", "\nde\n", "\n")], True)
+hold_case("de removed from .assetsignore by hand while held", {}, [PULL, lambda g, r: edit(r, ".assetsignore", "\n/de/\n", "\n")], True)
+hold_case("unanchored 'de' in .assetsignore while held (would also drop countries/de/): red",
+          {}, [PULL, lambda g, r: edit(r, ".assetsignore", "\n/de/\n", "\nde\n")], True)
 hold_case("the game's site_en.arb differs from the website's", {"en_override": "{}"}, [], True)
 def game_en_edit(g, r):
     f = g / "pipeline/translation/site/site_en.arb"
@@ -1503,7 +1508,9 @@ hold_case("switch_labels drifts from game app_de.arb: --game red", {}, [PULL, la
 
 
 def held_pt(g, r):
-    assert "pt-pt" in (r / ".assetsignore").read_text().split(), "/pt-pt/ must be in .assetsignore"
+    lines = (r / ".assetsignore").read_text().split()
+    assert "/pt-pt/" in lines, "/pt-pt/ must be root-anchored in .assetsignore"
+    assert "pt-pt" not in lines, "unanchored 'pt-pt' in .assetsignore"
     assert (r / "pt-pt/index.html").exists(), "pt-pt/index.html must be built"
     assert 'hreflang="pt-PT"' not in (r / "index.html").read_text(), "no hreflang to a held staged page"
     assert 'rel="alternate" hreflang=' not in (r / "pt-pt/index.html").read_text(), "no hreflang on a held staged page"
@@ -1602,6 +1609,61 @@ hold_case(
     [PULL, lambda g, r: (r / build_i18n.ALLOW).write_text(json.dumps({"de": {"navSupport": "Support", "navFaq": "FAQ"}}))],
     True,
 )
+
+
+def assetsignore_countries_anchor_case():
+    """Held language entries in .assetsignore must be root-anchored (/de/, /fr/, ...)
+    so Cloudflare .gitignore-style matching does not also drop countries/<same name>/."""
+    ai_lines = [ln.strip() for ln in (ROOT / ".assetsignore").read_text(encoding="utf-8").splitlines()
+                if ln.strip() and not ln.strip().startswith("#")]
+    country_dirs = {p.name for p in (ROOT / "countries").iterdir() if p.is_dir()}
+    colliding = [ln for ln in ai_lines if not ln.startswith("/") and ln.rstrip("/") in country_dirs]
+    held_entries = build_i18n.held(ROOT)
+    all_anchored = bool(held_entries) and all(h.startswith("/") and h.endswith("/") for h in held_entries)
+    ok = not colliding and all_anchored
+    print(f"{'ok  ' if ok else 'FAIL'} hold     {'green' if ok else 'red  '} .assetsignore held languages are root-anchored and cannot drop countries/<iso>/")
+    if not ok:
+        failures.append(f"hold: .assetsignore unanchored collision={colliding} held={held_entries}")
+
+
+def ru_date_no_double_period_case():
+    """Russian CLDR long date ends with 'г.'; substituting {date} before '.' must not produce 'г..'."""
+    filled = site_i18n.fill("Выходит {date}.", date="10 декабря 2026 г.")
+    gen = build_launch.regions(RELEASE, lang="ru", root=ROOT)
+    ru_html = (ROOT / "ru/index.html").read_text(encoding="utf-8")
+    ok = (
+        filled == "Выходит 10 декабря 2026 г."
+        and "г.." not in gen["hero-countdown"]
+        and "г.." not in gen["when"]
+        and "г.." not in gen["sheet-play"]
+        and "2026 г." in gen["hero-countdown"]
+        and "г.." not in ru_html
+    )
+    print(f"{'ok  ' if ok else 'FAIL'} i18n     {'green' if ok else 'red  '} ru {{date}} substitution avoids doubled period ('г..')")
+    if not ok:
+        failures.append("i18n: ru {date} doubled period")
+
+
+def ja_out_now_no_ascii_period_case():
+    """Japanese post-launch headline must not append an ASCII '.' after CJK text."""
+    gen_one = build_launch.regions(RELEASE, [G, ("apple", "App Store", None)], lang="ja", root=ROOT)
+    gen_both = build_launch.regions(RELEASE, [G, A], lang="ja", root=ROOT)
+    ja_html = (ROOT / "ja/index.html").read_text(encoding="utf-8")
+    ok = (
+        "配信中." not in gen_one["hero-countdown"]
+        and "配信中." not in gen_one["sheet-play"]
+        and "配信中." not in gen_both["hero-countdown"]
+        and "配信中." not in gen_both["sheet-play"]
+        and "配信中." not in ja_html
+    )
+    print(f"{'ok  ' if ok else 'FAIL'} i18n     {'green' if ok else 'red  '} ja post-launch line has no ASCII '.' after CJK text")
+    if not ok:
+        failures.append("i18n: ja post-launch ASCII period")
+
+
+assetsignore_countries_anchor_case()
+ru_date_no_double_period_case()
+ja_out_now_no_ascii_period_case()
 
 
 def features_switch_staged_cases():
