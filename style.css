@@ -506,6 +506,65 @@ html[data-launch="out"] .only-pre { display: none !important; }
   margin-top: 4px;
 }
 
+/* Illustrated How to play walkthrough (mobile first: one column on phones) */
+.a-htp {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+.a-htp-step {
+  display: grid;
+  gap: 16px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px 16px;
+}
+.a-htp-copy {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.a-htp-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.a-htp-copy p {
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.55;
+  text-wrap: pretty;
+  max-width: 48ch;
+}
+.a-htp-media {
+  order: -1;
+  display: grid;
+  justify-items: center;
+}
+.a-htp-media img {
+  display: block;
+  width: 100%;
+  max-width: 240px;
+  height: auto;
+  border-radius: 18px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-alt);
+}
+.a-htp-media.a-htp-pair {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  width: 100%;
+  max-width: 340px;
+  margin-inline: auto;
+}
+.a-htp-media.a-htp-pair img {
+  max-width: 100%;
+  border-radius: 14px;
+}
+
 .a-trio { display: grid; gap: 12px; }
 .a-c p { color: var(--muted); font-size: 15px; margin-top: 6px; }
 .a-ic {
@@ -602,7 +661,14 @@ html[data-launch="out"] .only-pre { display: none !important; }
   .a-steps li { gap: 16px; padding: 18px; }
   .a-st-n { width: 36px; height: 36px; }
   .a-steps h3,
+  .a-htp-copy h3,
   .a-c h3 { font-size: 18px; }
+
+  .a-htp { gap: 20px; }
+  .a-htp-step { gap: 20px; padding: 24px; }
+  .a-htp-copy p { font-size: 16px; }
+  .a-htp-media img { max-width: 260px; }
+  .a-htp-media.a-htp-pair { max-width: 420px; gap: 14px; }
 
   .a-c {
     display: flex;
@@ -690,6 +756,20 @@ html[data-launch="out"] .only-pre { display: none !important; }
     flex-direction: column;
     padding: 22px;
   }
+
+  .a-htp { gap: 24px; }
+  .a-htp-step {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 40px;
+    align-items: center;
+    padding: 28px 36px;
+  }
+  .a-htp-media { order: 0; }
+  .a-htp-step:nth-child(even) .a-htp-media { order: -1; }
+  .a-htp-copy { gap: 12px; }
+  .a-htp-copy h3 { font-size: 22px; line-height: 1.25; }
+  .a-htp-media img { max-width: 250px; }
+  .a-htp-media.a-htp-pair { max-width: 440px; }
 
   .a-trio {
     grid-template-columns: repeat(3, 1fr);

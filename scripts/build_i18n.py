@@ -70,6 +70,92 @@ PAGES = {
 LANG_TARGETS = ("", "support/", "privacy/")   # links that stay inside the visitor's language
 FEATURE_REGION = re.compile(r"(<!-- feature:([a-z0-9-]+) -->)(.*?)(<!-- /feature:\2 -->)", re.S)
 
+HOW_TO_PLAY_DIR = "images/how-to-play"
+HOW_TO_PLAY_W, HOW_TO_PLAY_H = 414, 900
+HOW_TO_PLAY_STEPS = (
+    ("howToPlayStep1Title", "howToPlayStep1Body", (("01-board.jpg", "howToPlayStep1Alt"),)),
+    ("howToPlayStep2Title", "howToPlayStep2Body", (("02-reveal.jpg", "howToPlayStep2Alt"),)),
+    ("howToPlayStep3Title", "howToPlayStep3Body", (("03-earned.jpg", "howToPlayStep3AltEarned"),
+                                                   ("04-collection.jpg", "howToPlayStep3AltMap"))),
+    ("howToPlayStep4Title", "howToPlayStep4Body", (("05-daily.jpg", "howToPlayStep4Alt"),)),
+    ("howToPlayStep5Title", "howToPlayStep5Body", (("06-levels.jpg", "howToPlayStep5Alt"),)),
+    ("howToPlayStep6Title", "howToPlayStep6Body", (("07-card.jpg", "howToPlayStep6Alt"),)),
+)
+HOW_TO_PLAY_FILES = tuple(fname for _t, _b, imgs in HOW_TO_PLAY_STEPS for fname, _alt in imgs)
+
+
+def how_to_play_img_folder(lang: str, root: pathlib.Path = ROOT) -> tuple[str, bool]:
+    """Return (folder_name, fell_back_to_en) for a language's How to play pictures.
+
+    Uses images/how-to-play/<lang-folder>/ when that folder exists and holds every
+    step picture; otherwise falls back to images/how-to-play/en/.
+    """
+    if lang == "en":
+        return "en", False
+    lang_folder = site_i18n.folder(lang).rstrip("/")
+    d = root / HOW_TO_PLAY_DIR / lang_folder
+    if d.is_dir() and all((d / fname).is_file() for fname in HOW_TO_PLAY_FILES):
+        return lang_folder, False
+    return "en", True
+
+
+def how_to_play_html(lang: str, s: dict[str, str], rp: str, lp: str, root: pathlib.Path) -> str:
+    """Render the illustrated How to play section, or '' when the language lacks its keys."""
+    if not site_i18n.has_how_to_play(s):
+        return ""
+    img_folder, _fell_back = how_to_play_img_folder(lang, root)
+    items = []
+    for n, (title_k, body_k, imgs) in enumerate(HOW_TO_PLAY_STEPS, 1):
+        media_cls = "a-htp-media a-htp-pair" if len(imgs) > 1 else "a-htp-media"
+        img_lines = "\n".join(
+            f'            <img src="{rp}{HOW_TO_PLAY_DIR}/{img_folder}/{fname}" '
+            f'alt="{html.escape(s[alt_k], quote=True)}" '
+            f'width="{HOW_TO_PLAY_W}" height="{HOW_TO_PLAY_H}" loading="lazy" decoding="async">'
+            for fname, alt_k in imgs
+        )
+        items.append(
+            f'        <li class="a-htp-step">\n'
+            f'          <div class="a-htp-copy">\n'
+            f'            <div class="a-htp-head">\n'
+            f'              <span class="a-st-n" aria-hidden="true">{n}</span>\n'
+            f'              <h3>{safe(s[title_k], rp, lp)}</h3>\n'
+            f'            </div>\n'
+            f'            <p>{safe(s[body_k], rp, lp)}</p>\n'
+            f'          </div>\n'
+            f'          <div class="{media_cls}">\n'
+            f'{img_lines}\n'
+            f'          </div>\n'
+            f'        </li>'
+        )
+    steps_html = "\n".join(items)
+    return (
+        f'\n\n    <section class="a-sec" id="how-to-play">\n'
+        f'      <h2>{safe(s["howToPlayTitle"], rp, lp)}</h2>\n'
+        f'      <ol class="a-htp">\n'
+        f'{steps_html}\n'
+        f'      </ol>\n'
+        f'    </section>'
+    )
+
+
+def how_to_play_report(root: pathlib.Path = ROOT) -> tuple[list[str], list[str]]:
+    """Return (missing_langs, fallback_warnings) across published languages."""
+    missing_langs: list[str] = []
+    warnings: list[str] = []
+    for lang in site_i18n.published(root):
+        s = site_i18n.strings(lang, root)
+        if not site_i18n.has_how_to_play(s):
+            missing_langs.append(lang)
+            continue
+        lang_folder = site_i18n.folder(lang).rstrip("/")
+        _folder, fell_back = how_to_play_img_folder(lang, root)
+        if fell_back:
+            warnings.append(
+                f"WARNING: {lang}: using English how-to-play pictures "
+                f"({HOW_TO_PLAY_DIR}/{lang_folder}/ missing or incomplete)"
+            )
+    return missing_langs, warnings
+
 
 def prefixes(lang: str, page: str) -> tuple[str, str]:
     """(site root, language root) as relative prefixes from this page."""
@@ -148,6 +234,12 @@ def render(lang: str, root: pathlib.Path = ROOT, page: str = "index") -> str:
             return alternates(page, langs)
         if name == "@englishPrivacy":
             return english_privacy(root, rp)
+        if name == "@howToPlayNav":
+            if not site_i18n.has_how_to_play(s):
+                return ""
+            return f'\n      <a href="#how-to-play">{safe(s["navHowToPlay"], rp, lp)}</a>'
+        if name == "@howToPlay":
+            return how_to_play_html(lang, s, rp, lp, root)
         if name.startswith("@"):
             raise SystemExit(f"{tpl_path}: unknown marker {m.group(0)}")
         if name not in s:
@@ -179,6 +271,12 @@ def _load_allow(root: pathlib.Path) -> dict:
 def gates(root: pathlib.Path = ROOT) -> list[str]:
     bad = []
     en = site_i18n.strings("en", root)
+    missing_en_htp = [k for k in site_i18n.HOW_TO_PLAY_KEYS if k not in en or not en[k].strip()]
+    if missing_en_htp:
+        bad.append(f"site_en.arb: missing how-to-play keys {missing_en_htp}")
+    for fname in HOW_TO_PLAY_FILES:
+        if not (root / HOW_TO_PLAY_DIR / "en" / fname).is_file():
+            bad.append(f"{HOW_TO_PLAY_DIR}/en/{fname} is missing")
     allow = _load_allow(root)
     for lang in site_i18n.published(root):
         try:
@@ -288,6 +386,11 @@ def build(root: pathlib.Path = ROOT) -> None:
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(new, encoding="utf-8")
                 print(f"wrote {page_path(lang, page)}")
+    missing_htp, htp_warnings = how_to_play_report(root)
+    if missing_htp:
+        print(f"how-to-play omitted (missing keys): {', '.join(missing_htp)}")
+    for w in htp_warnings:
+        print(w)
     build_launch.build(root)
     import build_features
     import build_seo
@@ -428,7 +531,7 @@ def passed(state: dict, lang: str) -> bool:
 
 def _complete(text: str, en_keys: set[str]) -> bool:
     got = {k for k in json.loads(text) if not k.startswith("@")}
-    return en_keys <= got
+    return (en_keys - site_i18n.OPTIONAL_KEYS) <= got
 
 
 def plan(state: dict, root: pathlib.Path = ROOT) -> tuple[list[str], list[str]]:

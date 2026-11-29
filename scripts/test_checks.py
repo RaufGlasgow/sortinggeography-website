@@ -3944,6 +3944,219 @@ def _check_build_enforces_same_checks_as_check() -> None:
 
 _check_build_enforces_same_checks_as_check()
 
+
+# ---- How to play section (2026-11-29) ----------------------------------------
+def _check_how_to_play() -> None:
+    import contextlib
+    import html
+    import io
+
+    HTP_FILES = (
+        "01-board.jpg", "02-reveal.jpg", "03-earned.jpg", "04-collection.jpg",
+        "05-daily.jpg", "06-levels.jpg", "07-card.jpg",
+    )
+
+    def _run_case(name: str, expect_red: bool, fn) -> None:
+        try:
+            res = fn()
+            red = bool(res)
+            detail = res
+        except AssertionError as e:
+            red, detail = None, [f"assertion failed: {e}"]
+        except (AttributeError, KeyError, SystemExit) as e:
+            red, detail = True, [str(e)]
+        ok = red == expect_red
+        extra = "" if ok else f"  <- {detail!r}"
+        print(f"{'ok  ' if ok else 'FAIL'} howto    {'red  ' if red else 'green'} {name}{extra}")
+        if not ok:
+            failures.append(f"howto: {name}")
+
+    # 1. Committed English page has #how-to-play after hero and before FAQ, with all 7 pictures and alt text;
+    #    committed non-English pages lacking the new keys omit #how-to-play with zero English leaked.
+    def en_present():
+        en_html = (ROOT / "index.html").read_text(encoding="utf-8")
+        en_arb = site_i18n.strings("en", ROOT)
+        htp_keys = getattr(site_i18n, "HOW_TO_PLAY_KEYS", ())
+        assert htp_keys, "site_i18n.HOW_TO_PLAY_KEYS not defined"
+        m = re.search(r'<section class="a-sec" id="how-to-play">(.*?)</section>', en_html, re.S)
+        assert m, "index.html missing #how-to-play section"
+        assert en_html.index('id="launch"') < m.start() < en_html.index('id="faq"'), (
+            "#how-to-play must sit after hero and before FAQ"
+        )
+        sec = m.group(1)
+        rendered_alts = []
+        for fname in HTP_FILES:
+            img_m = re.search(rf'<img\b[^>]*src="images/how-to-play/en/{re.escape(fname)}"[^>]*>', sec)
+            assert img_m, f"missing picture {fname} in #how-to-play"
+            tag = img_m.group(0)
+            assert 'width="414"' in tag and 'height="900"' in tag, f"{fname}: missing width/height"
+            assert 'loading="lazy"' in tag, f"{fname}: missing loading=lazy"
+            alt_m = re.search(r'\balt="([^"]+)"', tag)
+            assert alt_m and html.unescape(alt_m.group(1)).strip(), f"{fname}: missing or empty alt text"
+            rendered_alts.append(html.unescape(alt_m.group(1)))
+        alt_keys = [k for k in htp_keys if "Alt" in k]
+        assert len(alt_keys) == len(HTP_FILES), f"expected {len(HTP_FILES)} alt keys, got {len(alt_keys)}"
+        assert rendered_alts == [en_arb[k] for k in alt_keys], "rendered alt texts do not match site_en.arb"
+        steps = re.findall(r'<span class="a-st-n" aria-hidden="true">(\d+)</span>', sec)
+        assert steps == ["1", "2", "3", "4", "5", "6"], f"expected 6 numbered steps, got {steps}"
+        for lang in site_i18n.published(ROOT):
+            if not site_i18n.has_how_to_play(site_i18n.strings(lang, ROOT)):
+                pg = (ROOT / build_i18n.page_path(lang, "index")).read_text(encoding="utf-8")
+                assert 'id="how-to-play"' not in pg, f"{lang}: #how-to-play must be omitted while keys are missing"
+                for k in htp_keys:
+                    assert en_arb[k] not in pg, f"{lang}: English {k} leaked"
+        return []
+
+    _run_case("English page has #how-to-play with all 7 pictures, dimensions, lazy-load and alt text", False, en_present)
+
+    # 2. Red-first: breaking English page (dropping picture / emptying alt) goes red.
+    def en_missing_pic():
+        root = copy_site()
+        try:
+            edit(root, "index.html", 'src="images/how-to-play/en/01-board.jpg"', 'src="images/how-to-play/en/gone.jpg"')
+            return build_i18n.gates(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run_case("English page picture path tampered -> gates() red", True, en_missing_pic)
+
+    def en_empty_alt():
+        root = copy_site()
+        try:
+            en_arb = site_i18n.strings("en", root)
+            first_alt = html.escape(next(en_arb[k] for k in site_i18n.HOW_TO_PLAY_KEYS if "Alt" in k), quote=True)
+            edit(root, "index.html", f'alt="{first_alt}"', 'alt=""')
+            return build_i18n.gates(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run_case("English page alt text emptied -> gates() red", True, en_empty_alt)
+
+    # 3. Red-first: missing English how-to-play key in site_en.arb goes red.
+    def en_key_dropped():
+        root = copy_site()
+        try:
+            p = root / "src/i18n/site_en.arb"
+            data = json.loads(p.read_text(encoding="utf-8"))
+            first_key = site_i18n.HOW_TO_PLAY_KEYS[0]
+            data.pop(first_key, None)
+            data.pop("@" + first_key, None)
+            p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            site_i18n._load.cache_clear()
+            return build_i18n.gates(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run_case("English site_en.arb drops a how-to-play key -> gates() red", True, en_key_dropped)
+
+    # 4. Red-first: English picture deleted from disk -> gates() red.
+    def en_file_deleted():
+        root = copy_site(copy_assets=True)
+        try:
+            (root / "images/how-to-play/en/01-board.jpg").unlink()
+            return build_i18n.gates(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run_case("English how-to-play picture missing from disk -> gates() red", True, en_file_deleted)
+
+    # 5. Missing keys on another language -> section omitted, NO English text, build reports missing lang.
+    def missing_keys_omitted(drop_all: bool = True):
+        root = copy_site(strip_langs=True)
+        try:
+            htp_keys = site_i18n.HOW_TO_PLAY_KEYS
+            en_arb = site_i18n.strings("en", root)
+            drop = set(htp_keys) if drop_all else set(htp_keys[1:])
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                publish(root, "de", change=lambda a: [a.pop(k, None) for k in drop])
+            out = buf.getvalue()
+            bad = i18n_problems(root)
+            if bad:
+                return bad
+            de_html = (root / "de/index.html").read_text(encoding="utf-8")
+            assert 'id="how-to-play"' not in de_html, "de/index.html must omit #how-to-play when keys are missing"
+            assert "images/how-to-play/" not in de_html, "de/index.html must not embed how-to-play pictures when omitted"
+            for k in htp_keys:
+                assert en_arb[k] not in de_html, f"English text for {k} leaked onto de/index.html"
+            assert "de" in out and "missing" in out.lower(), f"build did not report de missing how-to-play keys: {out!r}"
+            assert "WARNING" not in out, f"omitted language should not emit picture fallback warning: {out!r}"
+            return []
+        finally:
+            shutil.rmtree(root)
+
+    _run_case("language missing all how-to-play keys -> section omitted, no English, build reports it", False, lambda: missing_keys_omitted(True))
+    _run_case("language missing some how-to-play keys (partial) -> section omitted, no English", False, lambda: missing_keys_omitted(False))
+
+    def missing_keys_hand_inserted():
+        root = copy_site(strip_langs=True)
+        try:
+            htp_keys = site_i18n.HOW_TO_PLAY_KEYS
+            with contextlib.redirect_stdout(io.StringIO()):
+                publish(root, "de", change=lambda a: [a.pop(k, None) for k in htp_keys])
+            edit(root, "de/index.html", '<section class="a-sec" id="daily">',
+                 '<section class="a-sec" id="how-to-play"><h2>How to play</h2></section>\n    <section class="a-sec" id="daily">')
+            return build_i18n.gates(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run_case("hand-inserting #how-to-play onto a language lacking keys -> gates() red", True, missing_keys_hand_inserted)
+
+    # 6. Picture fallback warning: translated language without images/how-to-play/<lang>/ falls back to en + WARNING;
+    #    with images/how-to-play/<lang>/ uses local pictures + NO WARNING; partial folder falls back + WARNING.
+    def picture_fallback_and_localized():
+        root = copy_site(copy_assets=True, strip_langs=True)
+        try:
+            # 6a. Translated de, no images/how-to-play/de/ -> fallback to en + WARNING
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                publish(root, "de")
+            out1 = buf.getvalue()
+            bad = i18n_problems(root)
+            if bad:
+                return bad
+            de_html = (root / "de/index.html").read_text(encoding="utf-8")
+            assert 'id="how-to-play"' in de_html, "translated de must include #how-to-play"
+            for fname in HTP_FILES:
+                assert f'src="../images/how-to-play/en/{fname}"' in de_html, f"expected English fallback for {fname}"
+            assert re.search(r"WARNING.*\bde\b.*English", out1), f"expected WARNING line for de fallback, got: {out1!r}"
+
+            # 6b. Add images/how-to-play/de/ with all 7 pictures -> uses de/ + NO WARNING
+            shutil.copytree(root / "images/how-to-play/en", root / "images/how-to-play/de")
+            buf2 = io.StringIO()
+            with contextlib.redirect_stdout(buf2):
+                build_i18n.build(root)
+            out2 = buf2.getvalue()
+            bad2 = i18n_problems(root)
+            if bad2:
+                return bad2
+            de_html2 = (root / "de/index.html").read_text(encoding="utf-8")
+            for fname in HTP_FILES:
+                assert f'src="../images/how-to-play/de/{fname}"' in de_html2, f"expected de picture for {fname}"
+            assert "images/how-to-play/en/" not in de_html2, "localized de should not reference en pictures"
+            assert "WARNING" not in out2, f"localized de should not emit WARNING, got: {out2!r}"
+
+            # 6c. Remove one picture from images/how-to-play/de/ -> falls back to en + WARNING
+            (root / "images/how-to-play/de/07-card.jpg").unlink()
+            buf3 = io.StringIO()
+            with contextlib.redirect_stdout(buf3):
+                build_i18n.build(root)
+            out3 = buf3.getvalue()
+            bad3 = i18n_problems(root)
+            if bad3:
+                return bad3
+            de_html3 = (root / "de/index.html").read_text(encoding="utf-8")
+            assert 'src="../images/how-to-play/en/07-card.jpg"' in de_html3, "incomplete de folder must fall back to en"
+            assert re.search(r"WARNING.*\bde\b.*English", out3), f"expected WARNING for incomplete de folder, got: {out3!r}"
+            return []
+        finally:
+            shutil.rmtree(root)
+
+    _run_case("translated language uses en pictures + WARNING when folder absent, local pictures + no WARNING when present", False, picture_fallback_and_localized)
+
+
+_check_how_to_play()
+
 if failures:
     print(f"\n{len(failures)} mutation case(s) wrong:")
     for f in failures:

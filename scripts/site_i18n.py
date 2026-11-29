@@ -27,6 +27,38 @@ GAME_APP_L10N = "packages/sort_platform/l10n"
 GAME_APP_STAGING = "pipeline/translation/staging"
 GAME_APP_DIRS = (GAME_APP_L10N, GAME_APP_STAGING)
 
+# Illustrated How to play section keys: required in site_en.arb; optional in
+# non-English site_<lang>.arb until the game's translation pipeline supplies
+# them (a language lacking any of these keys omits the section rather than
+# showing English text).
+HOW_TO_PLAY_KEYS = (
+    "howToPlayStep1Title",
+    "howToPlayStep1Body",
+    "howToPlayStep1Alt",
+    "howToPlayStep2Title",
+    "howToPlayStep2Body",
+    "howToPlayStep2Alt",
+    "howToPlayStep3Title",
+    "howToPlayStep3Body",
+    "howToPlayStep3AltEarned",
+    "howToPlayStep3AltMap",
+    "howToPlayStep4Title",
+    "howToPlayStep4Body",
+    "howToPlayStep4Alt",
+    "howToPlayStep5Title",
+    "howToPlayStep5Body",
+    "howToPlayStep5Alt",
+    "howToPlayStep6Title",
+    "howToPlayStep6Body",
+    "howToPlayStep6Alt",
+)
+OPTIONAL_KEYS = frozenset(HOW_TO_PLAY_KEYS)
+
+
+def has_how_to_play(s: dict[str, str]) -> bool:
+    """True when every illustrated How to play key is present and non-empty."""
+    return all(isinstance(s.get(k), str) and s[k].strip() for k in HOW_TO_PLAY_KEYS)
+
 
 def arb_name(lang: str) -> str:
     """site_pt_PT.arb: the app's underscore form, the same rule as the game's config.site_arb_path
@@ -64,7 +96,7 @@ def _load(path: str) -> dict:
 
 
 def strings(lang: str, root: pathlib.Path = ROOT) -> dict[str, str]:
-    """The ARB's messages (no @-metadata). Every English key must be present."""
+    """The ARB's messages (no @-metadata). Every required English key must be present."""
     en = {k: v for k, v in _load(str(arb_path("en", root))).items() if not k.startswith("@")}
     if lang == "en":
         return en
@@ -72,7 +104,7 @@ def strings(lang: str, root: pathlib.Path = ROOT) -> dict[str, str]:
     if not p.exists():
         raise SystemExit(f"{p.relative_to(root)}: missing (language {lang} is published)")
     got = {k: v for k, v in _load(str(p)).items() if not k.startswith("@")}
-    missing = sorted(set(en) - set(got))
+    missing = sorted((set(en) - OPTIONAL_KEYS) - set(got))
     extra = sorted(set(got) - set(en))
     if missing or extra:
         raise SystemExit(f"{p.relative_to(root)}: missing {missing}, unknown {extra}")

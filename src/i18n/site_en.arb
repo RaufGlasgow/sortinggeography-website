@@ -58,7 +58,83 @@
   },
   "howToPlayTitle": "How to play",
   "@howToPlayTitle": {
-    "description": "Section heading above the three numbered steps."
+    "description": "Section heading above the numbered How to play steps."
+  },
+  "howToPlayStep1Title": "Put five countries in order",
+  "@howToPlayStep1Title": {
+    "description": "How to play step 1 heading."
+  },
+  "howToPlayStep1Body": "Each round gives you one question and five countries. Drag them from highest at the top to lowest at the bottom, then tap Confirm order.",
+  "@howToPlayStep1Body": {
+    "description": "How to play step 1 explanation beside the play board screenshot. Keep 'Confirm order' matching the app's confirmOrder button in this language."
+  },
+  "howToPlayStep1Alt": "The play board showing five countries to sort by highest point, with a Confirm order button below.",
+  "@howToPlayStep1Alt": {
+    "description": "Alt text for the step 1 gameplay picture (01-board.jpg)."
+  },
+  "howToPlayStep2Title": "Lock in and see what you got right",
+  "@howToPlayStep2Title": {
+    "description": "How to play step 2 heading."
+  },
+  "howToPlayStep2Body": "The real numbers fill in on the same board and show your score. You choose how it counts: Simple counts countries in the exact right spot, and Pairwise counts every pair you put in order.",
+  "@howToPlayStep2Body": {
+    "description": "How to play step 2 explanation beside the reveal screenshot. Keep Simple and Pairwise matching the app's scoring mode names in this language."
+  },
+  "howToPlayStep2Alt": "The revealed board showing real numbers for each country, right and wrong marks, and a score of 60% with 3 of 5 in the right place.",
+  "@howToPlayStep2Alt": {
+    "description": "Alt text for the step 2 gameplay picture (02-reveal.jpg)."
+  },
+  "howToPlayStep3Title": "Earn new countries and fill the map",
+  "@howToPlayStep3Title": {
+    "description": "How to play step 3 heading."
+  },
+  "howToPlayStep3Body": "You start with five well-known countries and earn new ones as you play. Every country you unlock fills in on your world map.",
+  "@howToPlayStep3Body": {
+    "description": "How to play step 3 explanation beside the earned-country and collection map screenshots."
+  },
+  "howToPlayStep3AltEarned": "A new country reward screen showing the United Kingdom highlighted on the map, its flag, capital, population, and land area.",
+  "@howToPlayStep3AltEarned": {
+    "description": "Alt text for the step 3 earned-country picture (03-earned.jpg)."
+  },
+  "howToPlayStep3AltMap": "The collection screen showing starting and earned countries shaded on a world map.",
+  "@howToPlayStep3AltMap": {
+    "description": "Alt text for the step 3 world map collection picture (04-collection.jpg)."
+  },
+  "howToPlayStep4Title": "Play the Daily puzzle",
+  "@howToPlayStep4Title": {
+    "description": "How to play step 4 heading."
+  },
+  "howToPlayStep4Body": "Once the Daily opens, there is one puzzle a day with the same five countries and question for everyone. It is always on Easy with Simple scoring, and you can share your result without spoiling the answer.",
+  "@howToPlayStep4Body": {
+    "description": "How to play step 4 explanation beside the Daily Challenge screenshot. No streak claims. Keep Daily, Easy, and Simple matching the app's names in this language."
+  },
+  "howToPlayStep4Alt": "The Daily Challenge screen showing one round of five countries for the day's topic and a button to play.",
+  "@howToPlayStep4Alt": {
+    "description": "Alt text for the step 4 Daily Challenge picture (05-daily.jpg)."
+  },
+  "howToPlayStep5Title": "Five levels, from Beginner to Expert",
+  "@howToPlayStep5Title": {
+    "description": "How to play step 5 heading. Keep Beginner and Expert matching the app's difficulty tier names in this language."
+  },
+  "howToPlayStep5Body": "Start on Beginner with famous countries and simple questions, and switch levels any time in Settings as more open up. Expert brings the closest numbers and the most obscure countries.",
+  "@howToPlayStep5Body": {
+    "description": "How to play step 5 explanation beside the Difficulty screen screenshot. Keep Beginner, Expert, and Settings matching the app's labels in this language."
+  },
+  "howToPlayStep5Alt": "The Difficulty screen listing five levels from Beginner to Expert, with Easy selected and progress shown toward Hard and Expert.",
+  "@howToPlayStep5Alt": {
+    "description": "Alt text for the step 5 Difficulty levels picture (06-levels.jpg)."
+  },
+  "howToPlayStep6Title": "Tap a country to learn about it",
+  "@howToPlayStep6Title": {
+    "description": "How to play step 6 heading."
+  },
+  "howToPlayStep6Body": "Tap a country's flag to open its card. You see where it sits on the map, along with its capital, population, land area, and a world rank.",
+  "@howToPlayStep6Body": {
+    "description": "How to play step 6 explanation beside the country card screenshot."
+  },
+  "howToPlayStep6Alt": "A country card for Pakistan showing its flag, location on a world map, capital, population, land area, and a world rank.",
+  "@howToPlayStep6Alt": {
+    "description": "Alt text for the step 6 country card picture (07-card.jpg)."
   },
   "step1Title": "Read the question",
   "@step1Title": {
