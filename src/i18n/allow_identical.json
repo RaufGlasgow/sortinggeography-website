@@ -1,9 +1,24 @@
 {
-  "_note": "Site ARB keys whose value in a language is legitimately identical to English (Story 18.4). Read by scripts/build_i18n.py.",
-  "de": [
-    "navFaq",
-    "navSupport",
-    "supportPageTitle",
-    "supportTitle"
-  ]
+  "_note": "Site ARB keys whose exact text in a language is legitimately identical to English (Story 18.4). Pulled from the game's pipeline/translation/site/allow_identical.json by scripts/build_i18n.py --pull.",
+  "de": {
+    "navSupport": "Support",
+    "supportPageTitle": "Support — Sorting Geography",
+    "supportTitle": "Support"
+  },
+  "nl": {
+    "navPrivacy": "Privacy",
+    "privacyPageTitle": "Privacy — Sorting Geography",
+    "supportContactTitle": "Contact"
+  },
+  "fr": {
+    "countdownMinutes": "minutes",
+    "faqTitle": "Questions",
+    "navFaq": "FAQ",
+    "supportContactTitle": "Contact"
+  },
+  "it": {
+    "navFaq": "FAQ",
+    "navPrivacy": "Privacy",
+    "privacyPageTitle": "Privacy — Sorting Geography"
+  }
 }

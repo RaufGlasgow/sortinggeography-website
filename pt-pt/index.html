@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sorting Geography — coloca o mundo em ordem</title>
+<meta name="description" content="Um jogo de geografia para Android e iOS. Cinco países, uma pergunta, uma ordem correta. Cada dado é real, proveniente de uma fonte primária nomeada.">
+<!-- seo:head -->
+<link rel="canonical" href="https://sortinggeography.com/pt-pt/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Sorting Geography">
+<meta property="og:url" content="https://sortinggeography.com/pt-pt/">
+<meta property="og:title" content="Sorting Geography — coloca o mundo em ordem">
+<meta property="og:description" content="Um jogo de geografia para Android e iOS. Cinco países, uma pergunta, uma ordem correta. Cada dado é real, proveniente de uma fonte primária nomeada.">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "description": "Um jogo de geografia para Android e iOS. Cinco países, uma pergunta, uma ordem correta. Cada dado é real, proveniente de uma fonte primária nomeada.", "inLanguage": "pt-PT", "name": "Sorting Geography", "publisher": {"@type": "Organization", "name": "Empty Cup Media LLC"}, "url": "https://sortinggeography.com/pt-pt/"}</script>
+<!-- /seo:head -->
+<link rel="stylesheet" href="../style.css">
+<script src="../countdown.js" defer></script>
+</head>
+<body>
+<header class="hd">
+  <div class="hd-in">
+    <a class="wm" href="./"><svg class="ic wm-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M2.5 12h19M12 2.5c2.6 2.8 3.9 6 3.9 9.5s-1.3 6.7-3.9 9.5c-2.6-2.8-3.9-6-3.9-9.5s1.3-6.7 3.9-9.5z"></path></svg><span>Sorting&nbsp;Geography</span></a>
+    <nav class="hd-links">
+      <a href="#how-to-play">Como jogar</a>
+      <a href="#daily">Diário</a>
+      <a href="#faq">Perguntas</a>
+    </nav>
+    <div class="hd-end">
+      <a class="btn btn-sm only-pre" href="#notify">Avisa-me</a>
+      <a class="btn btn-sm only-post" href="#launch">Obtém a app</a>
+    </div>
+  </div>
+</header>
+
+<main class="da">
+  <div class="a-wrap">
+    <section class="a-hero" id="launch">
+      <div class="a-copy">
+        <!-- launch:hero-chip --><span class="tag only-pre">Sai a 10 de dezembro</span><span class="tag only-post">Já disponível</span><!-- /launch:hero-chip -->
+        <h1>Coloca o mundo em ordem</h1>
+        <p class="answer">Sorting Geography é um jogo de geografia para telemóveis e tablets, em Android e iOS. Arrastas cinco países para os ordenar por um dado, como a linha costeira, a população ou o ponto mais alto, e cada número provém de uma fonte nomeada.</p>
+        <!-- launch:hero-countdown --><div class="launch"><div class="only-pre"><p class="launch-date">O mesmo jogo para Android e iOS. Será lançado a 10 de dezembro de 2026.</p><p class="launch-time">Às 09:00 em Lisboa, que são 09:00 UTC.</p><div class="countdown" data-release="1796893200000" hidden aria-hidden="true"><span class="cd-unit"><b data-u="d">0</b><span>dias</span></span><span class="cd-unit"><b data-u="h">0</b><span>horas</span></span><span class="cd-unit"><b data-u="m">0</b><span>minutos</span></span><span class="cd-unit"><b data-u="s">0</b><span>segundos</span></span></div></div><div class="only-post"><p class="launch-date">Já disponível.</p><div class="badges"><a class="badge" href="https://play.google.com/store/apps/details?id=com.emptycupmedia.sorting_geography" rel="noopener"><span class="badge-art badge-google"><img src="../images/google-play-badge.png" alt="Disponível no Google Play" width="646" height="250"></span></a><span class="badge badge-late"><span class="badge-art badge-apple"><img src="../images/app-store-badge.svg" alt="Descarregar na App Store" width="120" height="40"></span><small>Brevemente</small></span></div></div></div><!-- /launch:hero-countdown -->
+        <div class="only-pre a-signup-wrap">
+          <form class="signup" id="notify" method="post" action="/api/subscribe">
+            <label class="su-label" for="email">Deixa o teu endereço e avisamos-te quando for lançado.</label>
+            <div class="su-row">
+              <input type="hidden" name="lang" value="pt-PT">
+              <input id="email" name="email" type="email" required autocomplete="email"
+                     inputmode="email" placeholder="you@example.com">
+              <button class="btn" type="submit">Avisa-me no lançamento</button>
+            </div>
+            <p class="notify-msg" id="notify-msg" role="status" aria-live="polite"></p>
+            <p class="su-note">Uma nota imediata para confirmar, depois uma mensagem quando o jogo for lançado e quando chegarem novas formas de ordenar. Nada mais, e sem rastreadores neste site. Cada mensagem contém um link de cancelamento e, ao utilizá-lo, o endereço é apagado.</p>
+          </form>
+          <script src="../subscribe.js" defer></script>
+        </div>
+      </div>
+
+      <div class="a-sample">
+        <figure class="a-board">
+          <figcaption><span class="a-bq">Qual destes tem a maior linha costeira?</span></figcaption>
+          <!-- feature:home-example --><ol class="a-board-list">
+            <li>Canadá</li>
+            <li>Indonésia</li>
+            <li>Japão</li>
+            <li>Noruega</li>
+            <li>Chile</li>
+          </ol>
+          <p class="a-board-note">Arrastas os países para os ordenar, depois vês os números reais e quantos colocaste corretamente. Depois, a versão mais difícil do mesmo dado: qual tem a maior linha costeira <em>para o seu tamanho</em>? Entre estes cinco, é Japão.</p><!-- /feature:home-example -->
+        </figure>
+      </div>
+    </section>
+
+    <section class="a-sec" id="how-to-play">
+      <h2>Como jogar</h2>
+      <ol class="a-steps">
+        <li>
+          <span class="a-st-n" aria-hidden="true">1</span>
+          <div>
+            <h3>Lê a pergunta</h3>
+            <p>Cada ronda pede uma coisa, como Litoral (km). Cinco países, uma ordem certa.</p>
+          </div>
+        </li>
+        <li>
+          <span class="a-st-n" aria-hidden="true">2</span>
+          <div>
+            <h3>Arrasta-os para ordenar</h3>
+            <p>O maior no topo, o menor na base. Move-os até parecer correto.</p>
+          </div>
+        </li>
+        <li>
+          <span class="a-st-n" aria-hidden="true">3</span>
+          <div>
+            <h3>Confirma e aprende</h3>
+            <p>A tua pontuação aparece no mesmo tabuleiro, com os números reais.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section class="a-sec" id="daily">
+      <div class="a-trio">
+        <div class="card a-c">
+          <span class="a-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2"></rect><path d="M3.5 9.5h17M8 3v4M16 3v4"></path></svg></span>
+          <div>
+            <h3>Um Diário, igual para todos</h3>
+            <p>Depois de jogares durante algum tempo, o Diário abre: um novo puzzle por dia, os mesmos cinco países e a mesma pergunta para todos os jogadores. Partilha o teu resultado sem revelar a resposta.</p>
+          </div>
+        </div>
+        <div class="card a-c">
+          <span class="a-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l3 3v15H6z"></path><path d="M9 10h6M9 14h6M9 18h4"></path></svg></span>
+          <div>
+            <h3>Cada número tem uma fonte</h3>
+            <p>Cada valor provém de uma fonte primária nomeada. A página de fontes de dados lista cada uma. Quando uma fonte não tem um dado para um país, esse país é excluído da pergunta em vez de se fazer uma estimativa.</p>
+          </div>
+        </div>
+        <div class="card a-c">
+          <span class="a-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9.5"></circle><path d="M2.5 12h19M12 2.5c2.6 2.8 3.9 6 3.9 9.5s-1.3 6.7-3.9 9.5c-2.6-2.8-3.9-6-3.9-9.5s1.3-6.7 3.9-9.5z"></path></svg></span>
+          <div>
+            <h3>Desbloqueia o mundo enquanto jogas</h3>
+            <p>Começas com os países que a maioria conhece e desbloqueias o resto ao jogar. Cinco níveis, de Iniciante a Especialista.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="a-sec" id="faq">
+      <h2>Perguntas</h2>
+      <div class="a-faq">
+        <div class="a-qa">
+          <h3>O Sorting Geography é gratuito?</h3>
+          <p>Sim, é gratuito para jogar. O Diário nunca mostra anúncios. O modo Infinito pode mostrar anúncios.</p>
+        </div>
+        <div class="a-qa">
+          <h3>Funciona offline?</h3>
+          <p>Sim. Os países, bandeiras e números estão todos na app, por isso podes jogar sem ligação.</p>
+        </div>
+        <div class="a-qa">
+          <h3>De onde vêm os números?</h3>
+          <p>Cada valor provém de uma fonte primária nomeada. A lista completa está na página de <a href="../credits.html">fontes de dados</a>.</p>
+        </div>
+        <div class="a-qa">
+          <h3>Preciso de uma conta?</h3>
+          <p>Não. Abre a app e joga.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="a-sec">
+      <div class="card a-when">
+        <div class="a-when-copy">
+          <!-- launch:when --><h2 class="only-pre">Quando?</h2><h2 class="only-post">Obtém o jogo</h2><p class="only-pre">O mesmo jogo para Android e iOS, em telemóveis e tablets. Será lançado a 10 de dezembro de 2026.</p><p class="only-post">Já disponível, em telemóveis e tablets.</p><!-- /launch:when -->
+        </div>
+        <a class="btn only-pre" href="#notify">Avisa-me</a>
+        <a class="btn only-post" href="#launch">Obtém a app</a>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="ft">
+  <div class="ft-in">
+    <div class="ft-brand">
+      <a class="wm" href="./"><svg class="ic wm-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M2.5 12h19M12 2.5c2.6 2.8 3.9 6 3.9 9.5s-1.3 6.7-3.9 9.5c-2.6-2.8-3.9-6-3.9-9.5s1.3-6.7 3.9-9.5z"></path></svg><span>Sorting&nbsp;Geography</span></a>
+    </div>
+    <nav class="ft-links">
+      <a href="#faq">Perguntas</a>
+      <a href="../credits.html">Fontes de dados</a>
+      <a href="../press/">Imprensa</a>
+      <a href="support/">Suporte</a>
+      <a href="privacy/">Privacidade</a>
+      <a href="../terms/">Termos</a>
+    </nav>
+    <p class="ft-fam">Parte da família Sorting, com o Sorting History.</p>
+  </div>
+</footer>
+</body>
+</html>

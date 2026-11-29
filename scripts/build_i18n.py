@@ -171,19 +171,29 @@ def empty_regions(text: str) -> str:
     return FEATURE_REGION.sub(lambda m: m.group(1) + m.group(4), text)
 
 
+def _load_allow(root: pathlib.Path) -> dict:
+    p = root / ALLOW
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
 def gates(root: pathlib.Path = ROOT) -> list[str]:
     bad = []
     en = site_i18n.strings("en", root)
-    allow = json.loads((root / ALLOW).read_text(encoding="utf-8")) if (root / ALLOW).exists() else {}
+    allow = _load_allow(root)
     for lang in site_i18n.published(root):
         try:
             s = site_i18n.strings(lang, root)
         except SystemExit as e:
             bad.append(str(e))
             continue
-        ok_same = set(allow.get(lang, []))
+        raw_ok = allow.get(lang, {})
+        if not isinstance(raw_ok, dict):
+            bad.append(f"{ALLOW} {lang}: expected an object mapping key to exact English text")
+            ok_same: dict[str, str] = {}
+        else:
+            ok_same = raw_ok
         for k, v in s.items():
-            if v == en[k] and k not in ok_same:
+            if v == en[k] and ok_same.get(k) != en[k]:
                 bad.append(f"site_{lang}.arb {k}: still the English text ({v[:60]!r}); translate it or list it "
                            f"in {ALLOW} for {lang}")
             if tags(v) != tags(en[k]):
@@ -191,7 +201,7 @@ def gates(root: pathlib.Path = ROOT) -> list[str]:
             if placeholders(v) != placeholders(en[k]):
                 bad.append(f"site_{lang}.arb {k}: placeholders {placeholders(v)} differ from English "
                            f"{placeholders(en[k])} (a date or platform would go missing)")
-        for k in sorted(ok_same - set(en)):
+        for k in sorted(set(ok_same) - set(en)):
             bad.append(f"{ALLOW} {lang}: {k} is not a key")
     for lang in ["en", *site_i18n.published(root)]:
         for page in pages_for(lang):
@@ -293,9 +303,60 @@ def build(root: pathlib.Path = ROOT) -> None:
 import subprocess  # noqa: E402
 
 GAME_SITE = "pipeline/translation/site"
+GAME_ALLOW = f"{GAME_SITE}/allow_identical.json"
+ALLOW_NOTE = (
+    "Site ARB keys whose exact text in a language is legitimately identical to English (Story 18.4). "
+    "Pulled from the game's pipeline/translation/site/allow_identical.json by scripts/build_i18n.py --pull."
+)
 GAME_APP_L10N = site_i18n.GAME_APP_L10N
 GAME_APP_STAGING = site_i18n.GAME_APP_STAGING
 GAME_LOCALES_JSON = "pipeline/translation/locales.json"
+
+
+def parse_game_allow(
+    raw_text: str | None,
+    en: dict[str, str],
+    locales: list[str] | tuple[str, ...],
+) -> dict[str, dict[str, str]]:
+    """Derive per-locale {key: exact_text} exemptions from the game's site allow_identical.json.
+
+    Mirrors the game's site._parse_site_allow + gates.allow_identical: only entries with
+    text == en (and not numbers_differ) that match the current English text count.
+    """
+    if raw_text is None:
+        return {}
+    try:
+        raw = json.loads(raw_text)
+    except json.JSONDecodeError as e:
+        raise GameError(f"{GAME_ALLOW}: invalid JSON: {e}")
+    if not isinstance(raw, dict):
+        raise GameError(f"{GAME_ALLOW}: expected a JSON object")
+    out: dict[str, dict[str, str]] = {}
+    for ent in raw.get("keys", []):
+        if not isinstance(ent, dict) or not ent.get("key") or "en" not in ent or "text" not in ent:
+            raise GameError(f"{GAME_ALLOW}: entry {ent!r} needs key, en and text")
+        if ent.get("numbers_differ"):
+            continue
+        if ent["text"] != ent["en"]:
+            continue
+        key = ent["key"]
+        if key not in en or ent["en"] != en[key]:
+            continue
+        ent_locs = ent.get("locales", [])
+        targets = list(locales) if "*" in ent_locs else [lg for lg in locales if lg in ent_locs]
+        for lg in targets:
+            out.setdefault(lg, {})[key] = ent["en"]
+    for ent in raw.get("values", []):
+        if not isinstance(ent, dict) or not isinstance(ent.get("value"), str):
+            continue
+        val = ent["value"]
+        ent_locs = ent.get("locales", [])
+        targets = list(locales) if (not ent_locs or "*" in ent_locs) else [lg for lg in locales if lg in ent_locs]
+        for k, en_val in en.items():
+            if en_val == val:
+                for lg in targets:
+                    out.setdefault(lg, {})[k] = en_val
+    return {lg: dict(sorted(out[lg].items())) for lg in locales if lg in out}
 
 
 class GameError(Exception):
@@ -344,7 +405,15 @@ def game_state(game: pathlib.Path, ref: str) -> dict:
     if rec_text is None:
         raise GameError(f"{game}: no {GAME_SITE}/gates.json at {ref} (the site gate record, Story 18.4a)")
     record = json.loads(rec_text)
-    return {"en": en, "arbs": arbs, "shipped": shipped, "record": record, "switch_labels": switch_labels}
+    allow_text = game_show(game, ref, GAME_ALLOW)
+    return {
+        "en": en,
+        "arbs": arbs,
+        "shipped": shipped,
+        "record": record,
+        "switch_labels": switch_labels,
+        "allow": allow_text,
+    }
 
 
 def passed(state: dict, lang: str) -> bool:
@@ -375,6 +444,8 @@ def pull(game: pathlib.Path, ref: str, root: pathlib.Path = ROOT) -> None:
         raise GameError("the game's site_en.arb differs from src/i18n/site_en.arb: copy the website's English "
                         "into the game (pipeline/translation/site/site_en.arb) first; the website is its author")
     published, served_ = plan(state, root)
+    en = site_i18n.strings("en", root)
+    pulled_allow = parse_game_allow(state["allow"], en, published)
     pulled_switches = {}
     for lg in published:
         label = state["switch_labels"].get(lg)
@@ -390,6 +461,12 @@ def pull(game: pathlib.Path, ref: str, root: pathlib.Path = ROOT) -> None:
         if not p.exists() or p.read_text(encoding="utf-8") != state["arbs"][lg]:
             p.write_text(state["arbs"][lg], encoding="utf-8")
             print(f"pulled {p.relative_to(root)}")
+    allow_doc = {"_note": ALLOW_NOTE, **pulled_allow}
+    allow_text = json.dumps(allow_doc, ensure_ascii=False, indent=2) + "\n"
+    allow_path = root / ALLOW
+    if not allow_path.exists() or allow_path.read_text(encoding="utf-8") != allow_text:
+        allow_path.write_text(allow_text, encoding="utf-8")
+        print(f"pulled {ALLOW}")
     f = root / site_i18n.LANGS_FILE
     data = json.loads(f.read_text(encoding="utf-8"))
     data["published"], data["served"] = published, served_
@@ -439,7 +516,16 @@ def check_game(game: pathlib.Path, ref: str, root: pathlib.Path = ROOT) -> list[
     extra_switches = sorted(set(site_switches) - set(published))
     if extra_switches:
         bad.append(f"{site_i18n.LANGS_FILE}: switch_labels has unpublished language(s) {extra_switches}")
-    en_keys = set(site_i18n.strings("en", root))
+    en = site_i18n.strings("en", root)
+    try:
+        want_allow = parse_game_allow(state["allow"], en, published)
+    except GameError as e:
+        bad.append(str(e))
+    else:
+        site_allow = {k: v for k, v in _load_allow(root).items() if k != "_note"}
+        if site_allow != want_allow:
+            bad.append(f"{ALLOW} differs from the game's {GAME_ALLOW}; run scripts/build_i18n.py --pull")
+    en_keys = set(en)
     for lg in state["arbs"]:
         if _complete(state["arbs"][lg], en_keys) and not passed(state, lg):
             bad.append(f"the game's {GAME_SITE}/{site_i18n.arb_name(lg)} has no passing record in gates.json "

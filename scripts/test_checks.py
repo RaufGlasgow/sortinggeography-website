@@ -46,10 +46,16 @@ def write_safe(p: pathlib.Path, text: str) -> None:
     p.write_text(text, encoding="utf-8")
 
 
-def copy_site(copy_assets: bool = False, copy_countries: str = "symlink") -> pathlib.Path:
+LANG_FOLDERS = frozenset(site_i18n.folder(lg).rstrip("/") for lg in site_i18n.GAME_LOCALES)
+LANG_ARBS = frozenset(site_i18n.arb_name(lg) for lg in site_i18n.GAME_LOCALES)
+
+
+def copy_site(copy_assets: bool = False, copy_countries: str = "symlink", strip_langs: bool = False) -> pathlib.Path:
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="sg-site-"))
     for item in ROOT.iterdir():
         if item.name in {".git", ".wrangler", "node_modules"}:
+            continue
+        if strip_langs and item.name in LANG_FOLDERS:
             continue
         if not copy_assets and item.name in {"images", "fonts"} and item.is_dir():
             (tmp / item.name).symlink_to(item)
@@ -95,6 +101,17 @@ def copy_site(copy_assets: bool = False, copy_countries: str = "symlink") -> pat
             shutil.copytree(item, tmp / item.name)
         else:
             shutil.copy2(item, tmp / item.name)
+    if strip_langs:
+        for arb in LANG_ARBS:
+            p = tmp / site_i18n.I18N / arb
+            if p.exists():
+                p.unlink()
+        (tmp / site_i18n.LANGS_FILE).write_text(json.dumps({"published": [], "served": []}) + "\n", encoding="utf-8")
+        (tmp / build_i18n.ALLOW).write_text("{}\n", encoding="utf-8")
+        (tmp / build_i18n.ASSETSIGNORE).write_text(build_i18n.assetsignore_text(tmp), encoding="utf-8")
+        (tmp / "sitemap.xml").write_text(build_i18n.sitemap_text(tmp), encoding="utf-8")
+        if site_i18n.served(ROOT):
+            build_i18n.build(tmp)
     return tmp
 
 
@@ -545,6 +562,13 @@ def matching_game(package: str = build_features.PACKAGE) -> pathlib.Path:
     (g / "app/android/app").mkdir(parents=True)
     (g / "app/android/app/build.gradle.kts").write_text(
         f'android {{\n    defaultConfig {{\n        applicationId = "{package}"\n    }}\n}}\n')
+    switches = site_i18n.switch_labels(ROOT)
+    if switches:
+        l10n_dir = g / site_i18n.GAME_APP_L10N
+        l10n_dir.mkdir(parents=True, exist_ok=True)
+        for lg, label in switches.items():
+            (l10n_dir / site_i18n.app_arb_name(lg)).write_text(
+                json.dumps({"@@locale": lg, site_i18n.SWITCH_ARB_KEY: label}, ensure_ascii=False), encoding="utf-8")
     for cmd in (["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "facts"]):
         subprocess.run(["git", "-C", str(g), *cmd], check=True)
     return g
@@ -1191,8 +1215,8 @@ def i18n_problems(root):
             + broken_links(root))
 
 
-def i18n_case(name, setup, expect_red, inspect=None):
-    root = copy_site()
+def i18n_case(name, setup, expect_red, inspect=None, strip_langs=True):
+    root = copy_site(strip_langs=strip_langs)
     try:
         setup(root)
         bad = i18n_problems(root)
@@ -1240,17 +1264,22 @@ def de_page_right(root):
     # hreflang across pages: build_seo's reciprocity gate (review-share L1), which runs in every case above
 
 
-i18n_case("today: English only, nothing published", lambda r: None, False)
+i18n_case("today's site as committed", lambda r: None, False, strip_langs=False)
+i18n_case("English only, nothing published", lambda r: None, False)
 i18n_case("German published and fully translated: built right", lambda r: publish(r), False, de_page_right)
 i18n_case("the English policy links to the sources page: it still resolves on /de/privacy/", lambda r: (edit(
     r, "privacy/index.html", "<h1>Privacy</h1>", '<h1>Privacy</h1>\n  <p><a href="../credits.html">Sources</a></p>'),
     publish(r)), False, lambda r: None if 'href="../../credits.html">Sources' in (r / "de/privacy/index.html").read_text()
     else (_ for _ in ()).throw(AssertionError("the sources link was not re-rooted")))
 i18n_case("a German value left in English", lambda r: publish(r, change=lambda a: a.update(heroTitle="Put the world in order")), True)
-i18n_case("...unless allow_identical lists it", lambda r: ((r / "src/i18n/allow_identical.json").write_text(
-    json.dumps({"de": ["heroTitle"]})), publish(r, change=lambda a: a.update(heroTitle="Put the world in order"))), False)
+i18n_case("...unless allow_identical lists its exact English text", lambda r: ((r / "src/i18n/allow_identical.json").write_text(
+    json.dumps({"de": {"heroTitle": "Put the world in order"}})), publish(r, change=lambda a: a.update(heroTitle="Put the world in order"))), False)
+i18n_case("allow_identical text does not match current English", lambda r: ((r / "src/i18n/allow_identical.json").write_text(
+    json.dumps({"de": {"heroTitle": "Old English title"}})), publish(r, change=lambda a: a.update(heroTitle="Put the world in order"))), True)
+i18n_case("allow_identical bare list (no exact text) is refused", lambda r: ((r / "src/i18n/allow_identical.json").write_text(
+    json.dumps({"de": ["heroTitle"]})), publish(r, change=lambda a: a.update(heroTitle="Put the world in order"))), True)
 i18n_case("allow_identical names a key that does not exist", lambda r: ((r / "src/i18n/allow_identical.json").write_text(
-    json.dumps({"de": ["noSuchKey"]})), publish(r)), True)
+    json.dumps({"de": {"noSuchKey": "x"}})), publish(r)), True)
 i18n_case("an unknown tag added to a German value (review M5)", lambda r: publish(r, change=lambda a: a.update(
     heroLede=a["heroLede"] + "<script>alert(1)</script>")), True)
 i18n_case("a stray > in a German value", lambda r: publish(r, change=lambda a: a.update(heroTitle="DE· Ordne > die Welt")), True)
@@ -1277,7 +1306,7 @@ i18n_case("a placeholder renamed in a German string", lambda r: publish(r, chang
 
 def i18n_unit(name, fn):
     """Each 18.4 guard on its own: in the full checks a missing ARB refuses first."""
-    root = copy_site()
+    root = copy_site(strip_langs=True)
     try:
         try:
             red = bool(fn(root))
@@ -1308,7 +1337,7 @@ i18n_unit("published() alone refuses a bad language tag", bad_tag)
 
 # ---- 18.4 pull-and-hold (pm-release 2026-11-20): a page is SERVED only once the game ships its language
 def fake_site_game(root, de_status="in_progress", de_arb=True, en_override=None, drop_key=None, gate_record=True,
-                   de_switch="DE· Share anonymous usage numbers", extra=None):
+                   de_switch="DE· Share anonymous usage numbers", extra=None, de_change=None, allow_identical=None):
     g = pathlib.Path(tempfile.mkdtemp(prefix="sg-game-"))
     site = g / "pipeline/translation/site"
     site.mkdir(parents=True)
@@ -1319,7 +1348,11 @@ def fake_site_game(root, de_status="in_progress", de_arb=True, en_override=None,
         de = {"@@locale": "de", **{k: f"DE· {v}" for k, v in en.items() if not k.startswith("@")}}
         if drop_key:
             de.pop(drop_key)
+        if de_change:
+            de_change(de)
         (site / "site_de.arb").write_text(json.dumps(de, ensure_ascii=False))
+    if allow_identical is not None:
+        (site / "allow_identical.json").write_text(json.dumps(allow_identical, ensure_ascii=False), encoding="utf-8")
     if de_switch is not None:
         l10n = g / "packages/sort_platform/l10n"
         l10n.mkdir(parents=True)
@@ -1373,7 +1406,7 @@ def regame(g, **change):
 
 
 def hold_case(name, game_kw, steps, expect_red, inspect=None):
-    root = copy_site()
+    root = copy_site(strip_langs=True)
     g = fake_site_game(root, **game_kw)
     try:
         bad = []
@@ -1496,7 +1529,7 @@ hold_case(
 
 
 def staged_app_arb_missing_in_both():
-    root = copy_site()
+    root = copy_site(strip_langs=True)
     g = fake_site_game(root, de_arb=False, de_switch=None,
                        extra={"pt-PT": {"status": "in_progress", "switch": None}})
     try:
@@ -1532,11 +1565,48 @@ hold_case(
      "extra": {"pt-PT": {"app_dir": "staging", "status": "in_progress", "gate": False}}},
     [PULL, not_built_pt], True,
 )
+hold_case(
+    "game allow_identical.json exact-text exemption pulled for de: --game green",
+    {"de_change": lambda d: d.update(navSupport="Support"),
+     "allow_identical": {"values": [], "keys": [
+         {"key": "navSupport", "en": "Support", "text": "Support", "locales": ["de"]}]}},
+    [PULL], False,
+    lambda g, r: None if json.loads((r / build_i18n.ALLOW).read_text()).get("de") == {"navSupport": "Support"}
+    else (_ for _ in ()).throw(AssertionError("allow_identical not pulled")),
+)
+hold_case(
+    "game allow_identical.json entry with text != en does not exempt English: --game red",
+    {"de_change": lambda d: d.update(navSupport="Support"),
+     "allow_identical": {"values": [], "keys": [
+         {"key": "navSupport", "en": "Support", "text": "Hilfe", "locales": ["de"]}]}},
+    [PULL], True,
+)
+hold_case(
+    "game allow_identical.json entry with numbers_differ does not exempt English: --game red",
+    {"de_change": lambda d: d.update(navSupport="Support"),
+     "allow_identical": {"values": [], "keys": [
+         {"key": "navSupport", "en": "Support", "text": "Support", "numbers_differ": True, "locales": ["de"]}]}},
+    [PULL], True,
+)
+hold_case(
+    "game allow_identical.json entry for another locale (fr) does not exempt de: --game red",
+    {"de_change": lambda d: d.update(navSupport="Support"),
+     "allow_identical": {"values": [], "keys": [
+         {"key": "navSupport", "en": "Support", "text": "Support", "locales": ["fr"]}]}},
+    [PULL], True,
+)
+hold_case(
+    "website allow_identical.json drifts from game allow_identical.json: --game red",
+    {"allow_identical": {"values": [], "keys": [
+        {"key": "navSupport", "en": "Support", "text": "Support", "locales": ["de"]}]}},
+    [PULL, lambda g, r: (r / build_i18n.ALLOW).write_text(json.dumps({"de": {"navSupport": "Support", "navFaq": "FAQ"}}))],
+    True,
+)
 
 
 def features_switch_staged_cases():
     # 1. Staged-only locale: compare_switch_labels reads staging/ and stays green.
-    root = copy_site()
+    root = copy_site(strip_langs=True)
     g = fake_site_game(root, de_arb=False, de_switch=None,
                        extra={"pt-PT": {"app_dir": "staging", "status": "in_progress",
                                         "switch": "Partilhar dados de utilização anónimos"}})
@@ -1553,7 +1623,7 @@ def features_switch_staged_cases():
         failures.append("features: compare_switch_labels staged-only locale")
 
     # 2. Shipped (l10n/) + staged-only (staging/): both pass together.
-    root = copy_site()
+    root = copy_site(strip_langs=True)
     g = fake_site_game(root, de_status="shipped",
                        extra={"pt-PT": {"app_dir": "staging", "status": "in_progress",
                                         "switch": "Partilhar dados de utilização anónimos"}})
@@ -1570,7 +1640,7 @@ def features_switch_staged_cases():
         failures.append("features: compare_switch_labels l10n + staging")
 
     # 3. Staged-only locale whose switch_labels drifts: red and names staging/ path.
-    root = copy_site()
+    root = copy_site(strip_langs=True)
     g = fake_site_game(root, de_arb=False, de_switch=None,
                        extra={"pt-PT": {"app_dir": "staging", "status": "in_progress",
                                         "switch": "Partilhar dados de utilização anónimos"}})
@@ -1593,7 +1663,7 @@ def features_switch_staged_cases():
         failures.append("features: compare_switch_labels staged drift")
 
     # 4. App ARB missing in both l10n/ and staging/: red and names both directories.
-    root = copy_site()
+    root = copy_site(strip_langs=True)
     g = fake_site_game(root, de_arb=False, de_switch=None,
                        extra={"pt-PT": {"status": "in_progress", "switch": None}})
     try:
@@ -1618,7 +1688,7 @@ features_switch_staged_cases()
 
 
 def bad_game_case(name, game_for, ref):
-    root = copy_site()
+    root = copy_site(strip_langs=True)
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="sg-bad-"))
     try:
         red = bool(build_i18n.check_game(game_for(tmp, root), ref, root))
@@ -1648,8 +1718,8 @@ name_rule()
 
 
 # ---- 18.3: canonical, Open Graph and structured data on every page -----------------
-def seo_case(name, mutate, expect_red, setup=None):
-    root = copy_site()
+def seo_case(name, mutate, expect_red, setup=None, strip_langs=False):
+    root = copy_site(strip_langs=strip_langs)
     try:
         if setup:
             setup(root)
@@ -1683,12 +1753,12 @@ seo_case("hand-added valid JSON-LD", lambda r: edit(r, "press/index.html",
 seo_case("a page added with no seo region", lambda r: ((r / "new").mkdir(), (r / "new/index.html").write_text(
     '<!doctype html><html lang="en"><head><title>x</title><meta name="description" content="y"></head><body></body></html>')), True)
 seo_case("hreflang without x-default", lambda r: (publish(r), edit(r, "de/index.html",
-    '<link rel="alternate" hreflang="x-default" href="https://sortinggeography.com/">', "")), True)
-seo_case("German published: every page's tags current", lambda r: publish(r), False)
+    '<link rel="alternate" hreflang="x-default" href="https://sortinggeography.com/">', "")), True, strip_langs=True)
+seo_case("German published: every page's tags current", lambda r: publish(r), False, strip_langs=True)
 
 
 def ld_on_german_home():
-    root = copy_site()
+    root = copy_site(strip_langs=True)
     try:
         publish(root)
         t = (root / "de/index.html").read_text()
@@ -1705,7 +1775,7 @@ ld_on_german_home()
 
 # ---- review-share L1 / L2 (website 18.4 at faf73ab) -------------------------------------
 def l_case(name, setup, expect_red, inspect=None):
-    root = copy_site()
+    root = copy_site(strip_langs=True)
     try:
         bad = []
         try:
@@ -1906,7 +1976,7 @@ analytics_text_case(
 
 
 def non_english_switch_refused():
-    root = copy_site()
+    root = copy_site(strip_langs=True)
     try:
         (root / "src/features.json").write_text(json.dumps(SWITCH_ONLY))
         en = json.loads((root / "src/i18n/site_en.arb").read_text(encoding="utf-8"))
@@ -1934,7 +2004,7 @@ non_english_switch_refused()
 
 
 def non_english_switch_wired():
-    root = copy_site()
+    root = copy_site(strip_langs=True)
     g = fake_site_game(root, de_switch="Anonyme Nutzungszahlen teilen")
     try:
         (root / "src/features.json").write_text(json.dumps({**OFF, "analytics": True, "analytics_switch": True}))
@@ -1957,7 +2027,7 @@ non_english_switch_wired()
 
 
 def non_english_age_analytics_refused():
-    root = copy_site()
+    root = copy_site(strip_langs=True)
     try:
         (root / "src/features.json").write_text(json.dumps({**OFF, "analytics": True, "age_screen": True}))
         en = json.loads((root / "src/i18n/site_en.arb").read_text(encoding="utf-8"))
@@ -1986,7 +2056,7 @@ non_english_age_analytics_refused()
 
 
 def non_english_age_analytics_wired():
-    root = copy_site()
+    root = copy_site(strip_langs=True)
     g = fake_site_game(root)
     try:
         (root / "src/features.json").write_text(json.dumps({**OFF, "analytics": True, "age_screen": True}))

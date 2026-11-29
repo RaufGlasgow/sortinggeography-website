@@ -1,4 +1,24 @@
 {
   "_note": "Languages whose site pages are built and served (Story 18.4). Add one only in the release where the game ships it, with its src/i18n/site_<lang>.arb complete.",
-  "published": []
+  "published": [
+    "de",
+    "pt-PT",
+    "nl",
+    "es-419",
+    "fr",
+    "ja",
+    "it",
+    "ru"
+  ],
+  "served": [],
+  "switch_labels": {
+    "de": "Anonyme Nutzungsdaten teilen",
+    "pt-PT": "Partilhar dados de utiliza\u00e7\u00e3o an\u00f3nimos",
+    "nl": "Anonieme gebruiksgegevens delen",
+    "es-419": "Compartir datos de uso an\u00f3nimos",
+    "fr": "Partager des donn\u00e9es d'usage anonymes",
+    "ja": "\u533f\u540d\u306e\u5229\u7528\u7d71\u8a08\u3092\u5171\u6709\u3059\u308b",
+    "it": "Condividi dati di utilizzo anonimi",
+    "ru": "\u0414\u0435\u043b\u0438\u0442\u044c\u0441\u044f \u0430\u043d\u043e\u043d\u0438\u043c\u043d\u043e\u0439 \u0441\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043a\u043e\u0439 \u0438\u0433\u0440\u044b"
+  }
 }
