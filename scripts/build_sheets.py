@@ -104,7 +104,7 @@ def country_in_prose(iso: str, cname: str, *, start: bool = False) -> str:
         return f"{'The' if start else 'the'} {cname}"
     return cname
 
-# Section layout for all 140 allowed, non-denied axes (Direction A).
+# Section layout for all 141 allowed, non-denied axes (Direction A).
 SECTIONS: list[tuple[str, str, list[str]]] = [
     ("size", "Size, sea and borders", [
         "land_area_km2", "eez_area", "coastline_km", "coastline_per_land_area",
@@ -141,6 +141,9 @@ SECTIONS: list[tuple[str, str, list[str]]] = [
         "unemployment_pct", "youth_unemployment_pct", "self_employed_pct",
         "employment_in_agriculture", "employment_in_industry",
     ]),
+    ("government", "Government", [
+        "corruption_cpi", "press_freedom",
+    ]),
     ("farming", "Farming and fishing", [
         "cereal_production_t", "cereal_yield_kg_ha", "fertiliser_use_kg_ha",
         "wheat_production_t", "maize_production_t", "potato_production_t",
@@ -152,7 +155,7 @@ SECTIONS: list[tuple[str, str, list[str]]] = [
         "daily_calorie_supply", "meat_supply_kg", "pork_supply_kg", "poultry_supply_kg",
         "fish_seafood_kg", "milk_supply_kg", "eggs_supply_kg", "wheat_supply_kg",
         "rice_supply_kg", "maize_supply_kg", "potato_supply_kg", "vegetable_supply_kg",
-        "fruit_supply_kg", "peanut_supply_kg", "sugar_supply_kg", "beer_supply_kg",
+        "fruit_supply_kg", "peanut_supply_kg", "sugar_supply_kg",
     ]),
     ("energy", "Energy and emissions", [
         "electricity_access_pct", "electricity_generated_kwh_per_person", "electricity_lost_pct",
@@ -175,7 +178,7 @@ SECTIONS: list[tuple[str, str, list[str]]] = [
 # Start with 12 core staples from Sally's themed sections (filtered to web_republish: allowed
 # and non-denied), then fill up to SHORT_TARGET_FACTS (20) with each country's strongest-ranked
 # remaining allowed facts with data (lowest rank/n ratio, untied first, then ties <= 2, then
-# remaining ties, tie-breaking on rank and axis id), grouped into Sally's 5 themed sections.
+# remaining ties, tie-breaking on rank and axis id), grouped into Sally's themed sections.
 SHORT_TARGET_FACTS = 20
 SHORT_MAX_FACTS = 25
 SHORT_CORE_AXES: tuple[str, ...] = (
@@ -190,6 +193,7 @@ SHORT_SECTIONS: list[tuple[str, str, tuple[str, ...]]] = [
     ("land", "Land and height", ("height-water", "land")),
     ("people", "People", ("people",)),
     ("work", "Food, power and travel", ("economy", "farming", "food", "energy", "transport")),
+    ("government", "Government", ("government",)),
     ("play", "Football and chess", ("play",)),
 ]
 
@@ -368,6 +372,7 @@ SOURCE_RULES: list[tuple[str, str]] = [
     (r"^World Bank Food Prices for Nutrition", "World Bank Food Prices for Nutrition"),
     (r"^World Bank Global Findex 2024", "World Bank Global Findex 2024"),
     (r"^World Bank International Comparison Program 2021", "World Bank, ICP 2021"),
+    (r"^World Bank Worldwide Governance Indicators", "World Bank, WGI"),
     (r"^World Bank\b", "World Bank, WDI"),
 ]
 
@@ -391,6 +396,7 @@ ABBREVIATIONS: list[tuple[str, str, str]] = [
     ("ILO", "International Labour Organization", "first"),
     ("CIA", "Central Intelligence Agency", "first"),
     ("WDI", "World Development Indicators", "first"),
+    ("WGI", "Worldwide Governance Indicators", "first"),
     ("WUP", "World Urbanization Prospects", "first"),
     ("ICP", "International Comparison Program", "first"),
     ("EEZ", "Exclusive Economic Zone", "first"),

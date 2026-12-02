@@ -27,6 +27,7 @@ import check_sheet_links  # noqa: E402
 import build_i18n  # noqa: E402
 import build_seo  # noqa: E402
 import build_sheets  # noqa: E402
+import build_credits  # noqa: E402
 import site_i18n  # noqa: E402
 import build_features  # noqa: E402
 import check_comments  # noqa: E402
@@ -4214,6 +4215,103 @@ def _check_how_to_play() -> None:
 
 
 _check_how_to_play()
+
+
+# ---- WGI attribution, credits labels, and Government section (2026-12-02) ----
+def _check_wgi_credits_and_sections() -> None:
+    def _run(name: str, expect_red: bool, fn) -> None:
+        try:
+            res = fn()
+            red = bool(res)
+            detail = res
+        except AssertionError as e:
+            red, detail = True, [f"assertion failed: {e}"]
+        ok = red == expect_red
+        extra = "" if ok else f"  <- {detail!r}"
+        print(f"{'ok  ' if ok else 'FAIL'} sync185  {'red  ' if red else 'green'} {name}{extra}")
+        if not ok:
+            failures.append(f"sync185: {name}")
+
+    def wgi_source_and_abbr():
+        cc = "World Bank Worldwide Governance Indicators 2025 — Control of Corruption, Governance score (0-100) (indicator GOV_WGI_CC.SC)"
+        va = "World Bank Worldwide Governance Indicators 2025 — Voice and Accountability, Governance score (0-100) (indicator GOV_WGI_VA.SC)"
+        assert build_sheets.short_source(cc) == "World Bank, WGI", f"got {build_sheets.short_source(cc)!r}"
+        assert build_sheets.short_source(va) == "World Bank, WGI", f"got {build_sheets.short_source(va)!r}"
+        exp = build_sheets.AbbrevExpander()
+        first = exp.expand("World Bank, WGI, 2025")
+        second = exp.expand("World Bank, WGI, 2025")
+        assert first == "World Bank, Worldwide Governance Indicators (WGI), 2025", f"first={first!r}"
+        assert second == "World Bank, WGI, 2025", f"second={second!r}"
+        for rel in ("countries/dk/index.html", "countries/us/all/index.html"):
+            page = (ROOT / rel).read_text(encoding="utf-8")
+            assert "Worldwide Governance Indicators (WGI)" in page, f"{rel}: missing expanded WGI"
+            assert not re.search(r'worldwide-governance-indicators"[^>]*>[^<]*WDI', page), (
+                f"{rel}: WGI link still labelled WDI"
+            )
+        return []
+
+    _run("WGI SOURCE_RULES maps to World Bank, WGI and expands at first use", False, wgi_source_and_abbr)
+
+    def credits_clean():
+        bad = build_credits.check(ROOT)
+        if bad:
+            return bad
+        page = (ROOT / "credits.html").read_text(encoding="utf-8")
+        assert '<td class="axes">clean government</td>' in page, "credits.html missing 'clean government'"
+        assert '<td class="axes">free speech and media</td>' in page, "credits.html missing 'free speech and media'"
+        rendered = build_credits.render({
+            "corruption_cpi": {"source": "WGI CC", "url": "https://example.com/cc", "vintage": "2025"},
+            "press_freedom": {"source": "WGI VA", "url": "https://example.com/va", "vintage": "2025"},
+            "population": {"source": "WDI Pop", "url": "https://example.com/pop", "vintage": "2023"},
+        }, "v-test")
+        assert "corruption cpi" not in rendered.lower(), "render() leaked 'corruption cpi'"
+        assert "press freedom" not in rendered.lower(), "render() leaked 'press freedom'"
+        assert '<td class="axes">clean government</td>' in rendered
+        assert '<td class="axes">free speech and media</td>' in rendered
+        assert '<td class="axes">population</td>' in rendered
+        return []
+
+    _run("credits.html has no retired WGI names and renders clean government / free speech and media", False, credits_clean)
+
+    def credits_mutated(old: str, new: str):
+        root = copy_site()
+        try:
+            edit(root, "credits.html", old, new)
+            return build_credits.check(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run(
+        "credits.html containing 'corruption cpi' goes red",
+        True,
+        lambda: credits_mutated('<td class="axes">clean government</td>', '<td class="axes">corruption cpi</td>'),
+    )
+    _run(
+        "credits.html containing 'press freedom' goes red",
+        True,
+        lambda: credits_mutated('<td class="axes">free speech and media</td>', '<td class="axes">press freedom</td>'),
+    )
+
+    def government_section_and_no_other():
+        keys = [k for k, _t, _a in build_sheets.SECTIONS]
+        assert "government" in keys, "SECTIONS missing 'government'"
+        assert keys.index("government") == keys.index("economy") + 1, "government must follow economy"
+        gov_axes = dict((k, a) for k, _t, a in build_sheets.SECTIONS)["government"]
+        assert gov_axes == ["corruption_cpi", "press_freedom"], f"unexpected government axes: {gov_axes!r}"
+        all_sec_axes = {ax for _, _, axs in build_sheets.SECTIONS for ax in axs}
+        assert "beer_supply_kg" not in all_sec_axes, "parked beer_supply_kg still in SECTIONS"
+        short_full_keys = {fk for _, _, fks in build_sheets.SHORT_SECTIONS for fk in fks}
+        assert "government" in short_full_keys, "SHORT_SECTIONS missing 'government'"
+        for rel in ("countries/dk/index.html", "countries/us/all/index.html"):
+            page = (ROOT / rel).read_text(encoding="utf-8")
+            assert 'id="sec-government"' in page, f"{rel}: missing sec-government"
+            assert 'id="sec-other"' not in page, f"{rel}: stray sec-other"
+        return []
+
+    _run("Government section holds WGI axes, no sec-other, beer_supply_kg removed", False, government_section_and_no_other)
+
+
+_check_wgi_credits_and_sections()
 
 if failures:
     print(f"\n{len(failures)} mutation case(s) wrong:")

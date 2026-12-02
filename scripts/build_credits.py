@@ -21,6 +21,29 @@ from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / "credits.html"
 
+AXIS_LABELS: dict[str, str] = {
+    "corruption_cpi": "clean government",
+    "press_freedom": "free speech and media",
+}
+
+FORBIDDEN_LABELS: tuple[str, ...] = (
+    "corruption cpi",
+    "press freedom",
+)
+
+
+def check(root: Path | None = None) -> list[str]:
+    """Verify credits.html does not expose forbidden retired axis names."""
+    p = (root / "credits.html") if root is not None else OUT
+    if not p.is_file():
+        return [f"{p}: missing"]
+    low = p.read_text(encoding="utf-8").lower()
+    bad: list[str] = []
+    for label in FORBIDDEN_LABELS:
+        if label in low:
+            bad.append(f"credits.html: forbidden retired label {label!r} appears in public credits")
+    return bad
+
 
 def collect(dataset: dict) -> dict[str, dict]:
     """axis_id -> {source, url, vintage}, read from the first record that has a
@@ -47,7 +70,7 @@ def render(axis_sources: dict[str, dict], version: str) -> str:
 
     rows = []
     for (source, url), axes in sorted(by_source.items()):
-        pretty = ", ".join(a.replace("_", " ") for a in sorted(axes))
+        pretty = ", ".join(AXIS_LABELS.get(a, a.replace("_", " ")) for a in sorted(axes))
         link = (f'<a href="{html.escape(url)}" rel="noopener noreferrer nofollow">'
                 f'{html.escape(source)}</a>') if url else html.escape(source)
         rows.append(
