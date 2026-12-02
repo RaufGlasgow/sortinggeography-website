@@ -66,7 +66,7 @@
   },
   "howToPlayStep1Body": "Each round gives you one question and five countries. Drag them from highest at the top to lowest at the bottom, then tap Confirm order.",
   "@howToPlayStep1Body": {
-    "description": "How to play step 1 explanation beside the play board screenshot. Keep 'Confirm order' matching the app's confirmOrder button in this language."
+    "description": "How to play step 1 explanation beside the play board screenshot. Keep 'Confirm order' matching the app's confirmOrder button in this language. 'Round' means one board of five countries: use the same word the app and step1Text use for one board in this language (German: 'Spiel', glossary F7)."
   },
   "howToPlayStep1Alt": "The play board showing five countries to sort by highest point, with a Confirm order button below.",
   "@howToPlayStep1Alt": {

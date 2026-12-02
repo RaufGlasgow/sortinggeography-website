@@ -472,14 +472,14 @@ launch_case("cron made weekly", True, lambda r: edit(
     r, ".github/workflows/ci.yml", "'17 6 * * *'", "'17 6 * * 1'"))
 
 # ---- 18.9 terms + press kit ---------------------------------------------------
-feature_case("'190 questions' typed by hand outside a region", True, add_para(
-    "There are 190 questions.", page="terms/index.html", anchor="<h1>Terms</h1>"))
+feature_case("'185 questions' typed by hand outside a region", True, add_para(
+    "There are 185 questions.", page="terms/index.html", anchor="<h1>Terms</h1>"))
 feature_case("'195 countries' typed by hand", True, add_para(
     "All 195 countries.", page="press/index.html", anchor="<h1>Press kit</h1>"))
 feature_case("data version typed by hand", True, add_para(
     "Data version v089.", page="press/index.html", anchor="<h1>Press kit</h1>"))
 feature_case("facts.json moved, pages not rebuilt", True, lambda r: (r / "src/facts.json").write_text(
-    (r / "src/facts.json").read_text().replace('"axes": 190', '"axes": 191')))
+    re.sub(r'"axes":\s*(\d+)', lambda m: f'"axes": {int(m.group(1)) + 1}', (r / "src/facts.json").read_text(), count=1)))
 feature_case("press facts region deleted", True, lambda r: edit(
     r, "press/index.html", "<!-- feature:press-facts -->", "<!-- gone -->"))
 launch_case("press release line typed by hand", True, lambda r: edit(
@@ -839,7 +839,7 @@ pin_case("CI loose to a major (wrangler@4)", True, lambda r: edit(
 
 # 18.5: the welcome email reads the facts through a generated module.
 feature_case("src/facts.gen.js hand-edited", True, lambda r: (r / "src/facts.gen.js").write_text(
-    (r / "src/facts.gen.js").read_text().replace('"axes": 190', '"axes": 200')))
+    re.sub(r'"axes":\s*(\d+)', lambda m: f'"axes": {int(m.group(1)) + 10}', (r / "src/facts.gen.js").read_text(), count=1)))
 feature_case("src/facts.gen.js deleted", True, lambda r: (r / "src/facts.gen.js").unlink())
 
 # ---- 20.9: the game links only to sheets the site has ------------------------------
@@ -2292,21 +2292,21 @@ sheet_guard_case(
     must_match="'.neon-test.sh' is not ignored",
 )
 sheet_guard_case(
-    "forbidden axis (wine_lpc) injected onto a page",
+    "forbidden axis (homicide_rate) injected onto a page",
     True,
     lambda r: edit(
         r, "countries/us/index.html", '<div class="band a-f" data-axis="population">',
-        '<div class="band a-f" data-axis="wine_lpc"><div class="a-f-l"><span class="a-f-n">Wine</span></div>'
+        '<div class="band a-f" data-axis="homicide_rate"><div class="a-f-l"><span class="a-f-n">Homicide rate</span></div>'
         '<div class="a-f-r"><b>10</b><span class="a-rk">1st of 10</span></div></div>'
         '<div class="band a-f" data-axis="population">',
     ),
-    must_match="axis 'wine_lpc' has web_republish='forbidden'",
+    must_match="axis 'homicide_rate' has web_republish='forbidden'",
 )
 sheet_guard_case(
-    "forbidden axis (wine_lpc) injected ONLY into a mini-board",
+    "forbidden axis (homicide_rate) injected ONLY into a mini-board",
     True,
-    lambda r: _inject_board_axis(r, "wine_lpc"),
-    must_match="axis 'wine_lpc' has web_republish='forbidden'",
+    lambda r: _inject_board_axis(r, "homicide_rate"),
+    must_match="axis 'homicide_rate' has web_republish='forbidden'",
 )
 sheet_guard_case(
     "denied axis (latitude) injected ONLY into a mini-board",
@@ -2608,7 +2608,7 @@ sheet_guard_case(
     True,
     lambda r: edit(
         r, "countries/us/index.html",
-        '<a class="a-more-link" href="./all/">See all 140 facts about the United States</a>',
+        '<a class="a-more-link" href="./all/">See all 141 facts about the United States</a>',
         "",
     ),
     must_match="short page closing area is missing link to './all/'",
@@ -2640,10 +2640,10 @@ sheet_guard_case(
     True,
     lambda r: edit(
         r, "countries/us/index.html",
+        "See all 141 facts about the United States",
         "See all 140 facts about the United States",
-        "See all 139 facts about the United States",
     ),
-    must_match="short page closing link text 'See all 139 facts about the United States' != 'See all 140 facts about the United States'",
+    must_match="short page closing link text 'See all 140 facts about the United States' != 'See all 141 facts about the United States'",
 )
 sheet_guard_case(
     "missing all/ page on disk (countries/eg/all/index.html deleted) goes red",
@@ -2728,9 +2728,9 @@ def _inject_nodata_card_on_short(root: pathlib.Path) -> None:
 
 
 def _count_nodata_in_see_all(root: pathlib.Path) -> None:
-    """Bump Japan's See all link AND manifest full_fact_count to 140 (counting No data rows as facts)."""
-    edit(root, "countries/jp/index.html", "See all 122 facts about Japan", "See all 140 facts about Japan")
-    _mutate_manifest(root, lambda m: m["countries"]["jp"].__setitem__("full_fact_count", 140))
+    """Bump Japan's See all link AND manifest full_fact_count to 141 (counting No data rows as facts)."""
+    edit(root, "countries/jp/index.html", "See all 124 facts about Japan", "See all 141 facts about Japan")
+    _mutate_manifest(root, lambda m: m["countries"]["jp"].__setitem__("full_fact_count", 141))
 
 
 def _remove_fromgame_bar(root: pathlib.Path, rel: str) -> None:
@@ -2750,26 +2750,26 @@ sheet_guard_case(
     must_match="short page must not show a 'No data' fact card ('football_matches_all_time')",
 )
 sheet_guard_case(
-    "r3-2: short page 'See all N facts' counting 'No data' rows (Japan 140 instead of 122) goes red",
+    "r3-2: short page 'See all N facts' counting 'No data' rows (Japan 141 instead of 124) goes red",
     True,
-    lambda r: edit(r, "countries/jp/index.html", "See all 122 facts about Japan", "See all 140 facts about Japan"),
-    must_match="short page closing link text 'See all 140 facts about Japan' != 'See all 122 facts about Japan'",
+    lambda r: edit(r, "countries/jp/index.html", "See all 124 facts about Japan", "See all 141 facts about Japan"),
+    must_match="short page closing link text 'See all 141 facts about Japan' != 'See all 124 facts about Japan'",
 )
 sheet_guard_case(
-    "r3-2b: manifest + short page both counting 'No data' rows (Japan 140) still goes red",
+    "r3-2b: manifest + short page both counting 'No data' rows (Japan 141) still goes red",
     True,
     _count_nodata_in_see_all,
-    must_match="full page has 122 facts with data != manifest full_fact_count=140",
+    must_match="full page has 124 facts with data != manifest full_fact_count=141",
 )
 sheet_guard_case(
-    "r3-3: play card saying '190 of its 190 questions' instead of 'all 190 questions' goes red",
+    "r3-3: play card saying '185 of its 185 questions' instead of 'all 185 questions' goes red",
     True,
     lambda r: edit(
         r, "countries/us/index.html",
-        "The game has figures for the United States on all 190 questions.",
-        "The game has figures for the United States on 190 of its 190 questions.",
+        "The game has figures for the United States on all 185 questions.",
+        "The game has figures for the United States on 185 of its 185 questions.",
     ),
-    must_match="awkward 'on 190 of its 190 questions.'",
+    must_match="awkward 'on 185 of its 185 questions.'",
 )
 sheet_guard_case(
     "r3-4: full page repeating 'Where ... stands out' section goes red",
@@ -2830,8 +2830,8 @@ sheet_guard_case(
 sheet_guard_case(
     "r3-8a: dropping 'the' in 'See all N facts about the United States' goes red",
     True,
-    lambda r: edit(r, "countries/us/index.html", "See all 140 facts about the United States", "See all 140 facts about United States"),
-    must_match="short page closing link text 'See all 140 facts about United States' != 'See all 140 facts about the United States'",
+    lambda r: edit(r, "countries/us/index.html", "See all 141 facts about the United States", "See all 141 facts about United States"),
+    must_match="short page closing link text 'See all 141 facts about United States' != 'See all 141 facts about the United States'",
 )
 sheet_guard_case(
     "r3-8b: dropping 'the' in 'Where the United Kingdom stands out' goes red",
@@ -3655,6 +3655,7 @@ def _make_fixture_game_repo(
     pop_policy: str | None = "allowed",
     roster_list: tuple[str, ...] = FIXTURE_COUNTRIES,
     empty_url_iso: str | None = None,
+    parked_axes: tuple[str, ...] = (),
 ) -> pathlib.Path:
     """Create a minimal git game repo that exercises real build_sheets.build() and check_game()."""
     g = pathlib.Path(tempfile.mkdtemp(prefix="sg-s186-game-"))
@@ -3732,6 +3733,10 @@ def _make_fixture_game_repo(
                 axes_yaml_lines.append(f"    web_republish: {pop_policy}")
         else:
             axes_yaml_lines.append("    web_republish: allowed")
+    for pax in parked_axes:
+        axes_yaml_lines.append(f"  {pax}:")
+        axes_yaml_lines.append("    parked: true")
+        axes_yaml_lines.append("    web_republish: allowed")
     _write("pipeline/axes.yaml", "\n".join(axes_yaml_lines) + "\n")
     _write("pipeline/fields.yaml", "fields:\n")
     _write("pipeline/fact_consistency_allowlist.yaml", "entries:\n")
@@ -3768,6 +3773,7 @@ def sheet_game_fixture_case(
     check_built_with_mutated_game: bool = False,
     mutate_built=None,
     countries_ref: str | None = None,
+    parked_axes: tuple[str, ...] = (),
 ) -> None:
     """Exercise real build_sheets.build() and check_game() against a minimal fixture game repo."""
     root = copy_site(copy_assets=True, copy_countries="skip")
@@ -3776,7 +3782,7 @@ def sheet_game_fixture_case(
     facts["countries"] = len(FIXTURE_COUNTRIES)
     facts_p.write_text(json.dumps(facts, indent=2) + "\n", encoding="utf-8")
 
-    g = _make_fixture_game_repo(game_countries, pop_policy=pop_policy)
+    g = _make_fixture_game_repo(game_countries, pop_policy=pop_policy, parked_axes=parked_axes)
     g_clean = None
     all_problems: list[str] = []
     try:
@@ -3915,6 +3921,25 @@ sheet_game_fixture_case(
     pop_policy="allowed",
     mutate_built=lambda r: edit(r, "countries/us/index.html", 'href="./all/"', 'href="https://example.com/"'),
     must_match="short page closing link href 'https://example.com/' must be './all/'",
+)
+sheet_game_fixture_case(
+    "fixture build() + check_game(): parked axis (beer_supply_kg, web_republish=allowed) is neither required nor rendered",
+    list(FIXTURE_COUNTRIES),
+    False,
+    parked_axes=("beer_supply_kg",),
+)
+sheet_game_fixture_case(
+    "fixture check_game(): injected parked axis (beer_supply_kg, web_republish=allowed) is refused",
+    list(FIXTURE_COUNTRIES),
+    True,
+    parked_axes=("beer_supply_kg",),
+    mutate_built=lambda r: edit(
+        r, "countries/us/index.html", '<div class="band a-f" data-axis="population">',
+        '<div class="band a-f" data-axis="beer_supply_kg"><div class="a-f-l"><span class="a-f-n">Beer</span></div>'
+        '<div class="a-f-r"><b>10</b><span class="a-rk">1st of 10</span></div></div>'
+        '<div class="band a-f" data-axis="population">',
+    ),
+    must_match="axis 'beer_supply_kg' is web_republish=None at main (refusing non-allowed axis)",
 )
 
 

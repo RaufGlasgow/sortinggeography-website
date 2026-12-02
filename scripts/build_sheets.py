@@ -595,7 +595,11 @@ def parse_yaml_top_entries(text: str, section: str) -> dict[str, dict[str, str]]
 
 
 def parse_web_republish(axes_yaml: str, fields_yaml: str) -> dict[str, str]:
-    """Return axis_id -> web_republish ('allowed' | 'flag' | 'forbidden'). Fail closed."""
+    """Return axis_id -> web_republish ('allowed' | 'flag' | 'forbidden'). Fail closed.
+
+    Axes marked `parked: true` are excluded so they are treated like axes not in the
+    dataset: never expected, never rendered, and refused if injected onto a sheet.
+    """
     axes = parse_yaml_top_entries(axes_yaml, "axes")
     fields = {
         k: v for k, v in parse_yaml_top_entries(fields_yaml, "fields").items()
@@ -609,6 +613,11 @@ def parse_web_republish(axes_yaml: str, fields_yaml: str) -> dict[str, str]:
         raise SheetError("no sort axes found in axes.yaml / fields.yaml")
     policy: dict[str, str] = {}
     for ax, cfg in sorted(combined.items()):
+        raw_parked = cfg.get("parked", "").strip().lower()
+        if raw_parked == "true":
+            continue
+        if raw_parked not in ("", "false"):
+            raise SheetError(f"{ax}: invalid parked={cfg.get('parked')!r} (must be true or false)")
         wr = cfg.get("web_republish", "")
         if wr not in {"allowed", "flag", "forbidden"}:
             raise SheetError(f"{ax}: missing or invalid web_republish={wr!r} (Story 18.7)")
