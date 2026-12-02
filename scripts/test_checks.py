@@ -4313,6 +4313,114 @@ def _check_wgi_credits_and_sections() -> None:
 
 _check_wgi_credits_and_sections()
 
+
+# ---- Home-page example board label & non-interactive guard (2026-12-02) -----
+def _check_home_example_board() -> None:
+    def _run(name: str, expect_red: bool, fn) -> None:
+        try:
+            res = fn()
+            red = bool(res)
+            detail = res
+        except AssertionError as e:
+            red, detail = True, [f"assertion failed: {e}"]
+        ok = red == expect_red
+        extra = "" if ok else f"  <- {detail!r}"
+        print(f"{'ok  ' if ok else 'FAIL'} example  {'red  ' if red else 'green'} {name}{extra}")
+        if not ok:
+            failures.append(f"example-board: {name}")
+
+    def clean_site():
+        bad = build_i18n.check_home_example_board(ROOT)
+        if bad:
+            return bad
+        en_html = (ROOT / "index.html").read_text(encoding="utf-8")
+        cap = re.search(r'<div class="a-sample">\s*<figure class="a-board">\s*<figcaption>(.*?)</figcaption>', en_html, re.S)
+        assert cap, "index.html missing <figcaption> in .a-sample .a-board"
+        assert '<span class="a-board-label">Example from the game</span>' in cap.group(1)
+        assert cap.group(1).index("a-board-label") < cap.group(1).index("a-bq"), "label must precede question"
+        for lang in site_i18n.published(ROOT):
+            if not site_i18n.has_example_label(site_i18n.strings(lang, ROOT)):
+                pg = (ROOT / build_i18n.page_path(lang, "index")).read_text(encoding="utf-8")
+                assert "a-board-label" not in pg, f"{lang}: must omit .a-board-label while key is missing"
+                assert "Example from the game" not in pg, f"{lang}: English exampleLabel leaked"
+        return []
+
+    _run("home example board carries label in figcaption with no interactive affordances", False, clean_site)
+
+    def mutated_html(old: str, new: str):
+        root = copy_site()
+        try:
+            edit(root, "index.html", old, new)
+            return build_i18n.check_home_example_board(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run(
+        "removing the label from index.html -> red",
+        True,
+        lambda: mutated_html('<span class="a-board-label">Example from the game</span> ', ""),
+    )
+    _run(
+        "adding tabindex to an example board item -> red",
+        True,
+        lambda: mutated_html("<li>Canada</li>", '<li tabindex="0">Canada</li>'),
+    )
+    _run(
+        "adding draggable to an example board item -> red",
+        True,
+        lambda: mutated_html("<li>Canada</li>", '<li draggable="true">Canada</li>'),
+    )
+    _run(
+        "adding role=button to an example board item -> red",
+        True,
+        lambda: mutated_html("<li>Canada</li>", '<li role="button">Canada</li>'),
+    )
+    _run(
+        "adding role=listbox to the example board list -> red",
+        True,
+        lambda: mutated_html('<ol class="a-board-list">', '<ol class="a-board-list" role="listbox">'),
+    )
+
+    def mutated_css(old: str, new: str):
+        root = copy_site()
+        try:
+            edit(root, "style.css", old, new)
+            return build_i18n.check_home_example_board(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run(
+        "adding cursor: grab to .a-board-list li -> red",
+        True,
+        lambda: mutated_css("  cursor: default;\n}\n.a-board-list li::before", "  cursor: grab;\n}\n.a-board-list li::before"),
+    )
+    _run(
+        "adding :hover rule to .a-board-list li -> red",
+        True,
+        lambda: mutated_css(
+            ".a-board-list li::before {",
+            ".a-board-list li:hover { background: var(--tint); }\n.a-board-list li::before {",
+        ),
+    )
+
+    def dropped_en_key():
+        root = copy_site()
+        try:
+            p = root / "src/i18n/site_en.arb"
+            data = json.loads(p.read_text(encoding="utf-8"))
+            data.pop(site_i18n.EXAMPLE_LABEL_KEY, None)
+            data.pop("@" + site_i18n.EXAMPLE_LABEL_KEY, None)
+            p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            site_i18n._load.cache_clear()
+            return build_i18n.gates(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run("dropping exampleLabel from site_en.arb -> gates() red", True, dropped_en_key)
+
+
+_check_home_example_board()
+
 if failures:
     print(f"\n{len(failures)} mutation case(s) wrong:")
     for f in failures:
