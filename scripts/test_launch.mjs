@@ -148,19 +148,27 @@ test('a visitor clock a day fast is not told "out" early: the server clock wins'
 });
 
 // ---- Country pages opened from the app (?from=app) -------------------------
-test('isCountryFromApp matches only /countries/* with from=app', () => {
+test('isCountryFromApp matches /countries/* and /<lang>/countries/* with from=app', () => {
   assert.equal(isCountryFromApp(new URL('https://sortinggeography.com/countries/fr/?from=app')), true);
   assert.equal(isCountryFromApp(new URL('https://sortinggeography.com/countries/fr/all/?from=app')), true);
   assert.equal(isCountryFromApp(new URL('https://sortinggeography.com/countries/fr/?x=1&from=app')), true);
+  assert.equal(isCountryFromApp(new URL('https://sortinggeography.com/de/countries/fr/?from=app')), true);
+  assert.equal(isCountryFromApp(new URL('https://sortinggeography.com/es-419/countries/fr/all/?from=app')), true);
+  assert.equal(isCountryFromApp(new URL('https://sortinggeography.com/pt-pt/countries/fr/?from=app')), true);
   assert.equal(isCountryFromApp(new URL('https://sortinggeography.com/countries/fr/')), false);
+  assert.equal(isCountryFromApp(new URL('https://sortinggeography.com/de/countries/fr/')), false);
   assert.equal(isCountryFromApp(new URL('https://sortinggeography.com/countries/fr/?from=web')), false);
   assert.equal(isCountryFromApp(new URL('https://sortinggeography.com/?from=app')), false);
   assert.equal(isCountryFromApp(new URL('https://sortinggeography.com/privacy/?from=app')), false);
+  assert.equal(isCountryFromApp(new URL('https://sortinggeography.com//countries/fr/?from=app')), false);
+  assert.equal(isCountryFromApp(new URL('https://sortinggeography.com/DE/countries/fr/?from=app')), false);
 });
 
 test('rewriteCountryHref keeps from=app on country links and leaves others untouched', () => {
   const shortUrl = new URL('https://sortinggeography.com/countries/fr/?from=app');
   const allUrl = new URL('https://sortinggeography.com/countries/fr/all/?from=app');
+  const deUrl = new URL('https://sortinggeography.com/de/countries/fr/?from=app');
+  const es419AllUrl = new URL('https://sortinggeography.com/es-419/countries/fr/all/?from=app');
   assert.equal(rewriteCountryHref('./all/', shortUrl), '/countries/fr/all/?from=app');
   assert.equal(rewriteCountryHref('../', allUrl), '/countries/fr/?from=app');
   assert.equal(rewriteCountryHref('../de/', shortUrl), '/countries/de/?from=app');
@@ -168,15 +176,19 @@ test('rewriteCountryHref keeps from=app on country links and leaves others untou
   assert.equal(rewriteCountryHref('/countries/jp/#sec-size', shortUrl), '/countries/jp/?from=app#sec-size');
   assert.equal(rewriteCountryHref('./all/?x=1#top', shortUrl), '/countries/fr/all/?x=1&from=app#top');
   assert.equal(rewriteCountryHref('./all/?from=app', shortUrl), '/countries/fr/all/?from=app');
-  // Non-country, external, anchor, protocol-relative, empty: untouched (null).
-  for (const href of ['', '#sec-size', '../../', '../../#faq', '../../privacy/',
+  assert.equal(rewriteCountryHref('./all/', deUrl), '/de/countries/fr/all/?from=app');
+  assert.equal(rewriteCountryHref('../', es419AllUrl), '/es-419/countries/fr/?from=app');
+  assert.equal(rewriteCountryHref('/de/countries/fr/', shortUrl), '/de/countries/fr/?from=app');
+  assert.equal(rewriteCountryHref('/es-419/countries/fr/all/', shortUrl), '/es-419/countries/fr/all/?from=app');
+  // Non-country, external, anchor (including leading whitespace), protocol-relative, empty: untouched (null).
+  for (const href of ['', '   ', '#sec-size', ' #x', '../../', '../../#faq', '../../privacy/',
     'https://data.worldbank.org/indicator/AG.LND.TOTL.K2', 'mailto:support@sortinggeography.com',
-    '//evil.example/countries/fr/']) {
-    assert.equal(rewriteCountryHref(href, shortUrl), null, `should not rewrite ${href}`);
+    '//evil.example/countries/fr/', '//countries/fr/']) {
+    assert.equal(rewriteCountryHref(href, shortUrl), null, `should not rewrite ${JSON.stringify(href)}`);
   }
 });
 
-test('serveAsset with ?from=app on a country page removes .fromgame, rewrites country links, and sets private no-store', async () => {
+test('serveAsset with ?from=app on a country page removes .fromgame, rewrites country links, decodes &amp;, and sets private no-store', async () => {
   const handlers = new Map();
   globalThis.HTMLRewriter = class {
     onDocument() { return this; }
@@ -201,6 +213,18 @@ test('serveAsset with ?from=app on a country page removes .fromgame, rewrites co
       setAttribute: (k, v) => { if (k === 'href') setTo = v; },
     });
     assert.equal(setTo, '/countries/de/?from=app');
+    let ampSetTo = null;
+    handlers.get('a[href]').element({
+      getAttribute: () => './all/?a=1&amp;b=2',
+      setAttribute: (k, v) => { if (k === 'href') ampSetTo = v; },
+    });
+    assert.equal(ampSetTo, '/countries/fr/all/?a=1&b=2&from=app');
+    let anchorSetTo = null;
+    handlers.get('a[href]').element({
+      getAttribute: () => ' #x',
+      setAttribute: (k, v) => { if (k === 'href') anchorSetTo = v; },
+    });
+    assert.equal(anchorSetTo, null);
   } finally {
     delete globalThis.HTMLRewriter;
   }
@@ -217,6 +241,69 @@ test('serveAsset preserves ?from=app across trailing-slash redirects on country 
   assert.equal(res.status, 307);
   assert.equal(res.headers.get('Location'), '/countries/fr/?from=app');
   assert.equal(res.headers.get('Cache-Control'), 'private, no-store');
+});
+
+test('serveAsset handles HEAD on country pages with ?from=app and redirects without running HTMLRewriter', async () => {
+  let rewriterUsed = false;
+  globalThis.HTMLRewriter = class {
+    constructor() { rewriterUsed = true; }
+  };
+  try {
+    const pageEnv = {
+      ASSETS: {
+        fetch: async () => new Response('<html><body>x</body></html>', {
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            ETag: '"abc"',
+            'Last-Modified': 'Wed, 02 Dec 2026 00:00:00 GMT',
+            'Content-Length': '27',
+          },
+        }),
+      },
+    };
+    const headReq = new Request('https://sortinggeography.com/countries/fr/?from=app', {
+      method: 'HEAD',
+      headers: { Accept: 'text/html' },
+    });
+    const headRes = await serveAsset(headReq, pageEnv, AFTER);
+    assert.equal(headRes.status, 200);
+    assert.equal(headRes.headers.get('Cache-Control'), 'private, no-store');
+    assert.equal(headRes.headers.get('ETag'), null);
+    assert.equal(headRes.headers.get('Last-Modified'), null);
+    assert.equal(headRes.headers.get('Content-Length'), null);
+    assert.equal(await headRes.text(), '');
+    assert.equal(rewriterUsed, false, 'HEAD must not run HTMLRewriter');
+
+    const plainHeadRes = await serveAsset(
+      new Request('https://sortinggeography.com/countries/fr/', { method: 'HEAD', headers: { Accept: 'text/html' } }),
+      pageEnv,
+      AFTER,
+    );
+    assert.equal(plainHeadRes.headers.get('Cache-Control'), 'no-cache');
+    assert.equal(plainHeadRes.headers.get('ETag'), null);
+    assert.equal(plainHeadRes.headers.get('Last-Modified'), null);
+    assert.equal(plainHeadRes.headers.get('Content-Length'), null);
+    assert.equal(await plainHeadRes.text(), '');
+    assert.equal(rewriterUsed, false, 'plain HEAD must not run HTMLRewriter');
+
+    const redirEnv = {
+      ASSETS: {
+        fetch: async () => new Response(null, { status: 307, headers: { Location: '/countries/fr/' } }),
+      },
+    };
+    const headRedir = await serveAsset(
+      new Request('https://sortinggeography.com/countries/fr?from=app', { method: 'HEAD', headers: { Accept: 'text/html' } }),
+      redirEnv,
+      AFTER,
+    );
+    assert.equal(headRedir.status, 307);
+    assert.equal(headRedir.headers.get('Location'), '/countries/fr/?from=app');
+    assert.equal(headRedir.headers.get('Cache-Control'), 'private, no-store');
+    assert.equal(await headRedir.text(), '');
+    assert.equal(rewriterUsed, false);
+  } finally {
+    delete globalThis.HTMLRewriter;
+  }
 });
 
 test('serveAsset without from=app (or on non-country pages) does not register .fromgame or link rewriters', async () => {

@@ -11,22 +11,27 @@ import { launchState } from './launch.js';
 // the asset layer answers 304 (the FILE has not changed), and the visitor keeps
 // seeing the countdown after the moment. Pages are a few kilobytes; always
 // sending them whole is the honest trade.
+// Matches /countries/... and /<lang>/countries/... (mirroring scripts/check_sheet_links.py).
+const COUNTRY_PATH = /^\/(?:[a-z]{2,3}(?:-[a-z0-9]{2,4})?\/)?countries\//;
+
 export function isCountryFromApp(url) {
-  return url.pathname.startsWith('/countries/') && url.searchParams.get('from') === 'app';
+  return COUNTRY_PATH.test(url.pathname) && url.searchParams.get('from') === 'app';
 }
 
 // Preserve from=app on same-origin links to country pages (all/, summary, other
 // countries); leave anchors, external links and non-country site links alone.
 export function rewriteCountryHref(href, pageUrl) {
-  if (!href || href.startsWith('#')) return null;
+  if (!href) return null;
+  const trimmed = href.trim();
+  if (!trimmed || trimmed.startsWith('#')) return null;
   let target;
   try {
-    target = new URL(href, pageUrl);
+    target = new URL(trimmed, pageUrl);
   } catch {
     return null;
   }
   if (target.origin !== pageUrl.origin) return null;
-  if (!target.pathname.startsWith('/countries/')) return null;
+  if (!COUNTRY_PATH.test(target.pathname)) return null;
   target.searchParams.set('from', 'app');
   return target.pathname + target.search + target.hash;
 }
@@ -34,7 +39,8 @@ export function rewriteCountryHref(href, pageUrl) {
 export async function serveAsset(request, env, nowMs) {
   const url = new URL(request.url);
   const accept = request.headers.get('Accept') || '';
-  const looksLikePage = request.method === 'GET' &&
+  const isHead = request.method === 'HEAD';
+  const looksLikePage = (request.method === 'GET' || isHead) &&
     (accept.includes('text/html') || !/\.[a-z0-9]+$/i.test(url.pathname) ||
      url.pathname.endsWith('.html'));
   if (!looksLikePage) return env.ASSETS.fetch(request);
@@ -48,13 +54,21 @@ export async function serveAsset(request, env, nowMs) {
     const loc = response.headers.get('Location');
     const rewritten = loc ? rewriteCountryHref(loc, url) : null;
     if (rewritten) {
-      const out = new Response(response.body, response);
+      const out = new Response(isHead ? null : response.body, response);
       out.headers.set('Location', rewritten);
       out.headers.set('Cache-Control', 'private, no-store');
       return out;
     }
   }
   if (!(response.headers.get('Content-Type') || '').includes('text/html')) return response;
+  if (isHead) {
+    const out = new Headers(response.headers);
+    out.delete('ETag');
+    out.delete('Last-Modified');
+    out.delete('Content-Length');
+    out.set('Cache-Control', fromApp ? 'private, no-store' : 'no-cache');
+    return new Response(null, { status: response.status, statusText: response.statusText, headers: out });
+  }
   return stampLaunch(response, nowMs, globalThis.HTMLRewriter, fromApp ? url : null);
 }
 
@@ -100,7 +114,9 @@ export function stampLaunch(response, nowMs, Rewriter = globalThis.HTMLRewriter,
       })
       .on('a[href]', {
         element(el) {
-          const rewritten = rewriteCountryHref(el.getAttribute('href'), fromAppUrl);
+          const raw = el.getAttribute('href');
+          const decoded = raw ? raw.replace(/&amp;/g, '&') : raw;
+          const rewritten = rewriteCountryHref(decoded, fromAppUrl);
           if (rewritten !== null) el.setAttribute('href', rewritten);
         },
       });

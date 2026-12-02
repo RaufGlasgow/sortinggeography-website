@@ -209,27 +209,40 @@ test('country pages with ?from=app hide the .fromgame bar', async () => {
 });
 
 test('country pages with ?from=app keep from=app on inner country links and redirects', async () => {
-  for (const [path, wantLink, absentLink] of [
-    ['/countries/fr/?from=app', 'href="/countries/fr/all/?from=app"', 'href="./all/"'],
-    ['/countries/fr/all/?from=app', 'href="/countries/fr/?from=app"', 'href="../"'],
+  for (const [path, wantLink, absentLink, wantPrivacy, wantCanonical] of [
+    [
+      '/countries/fr/?from=app',
+      'href="/countries/fr/all/?from=app"',
+      'href="./all/"',
+      'href="../../privacy/"',
+      '<link rel="canonical" href="https://sortinggeography.com/countries/fr/">',
+    ],
+    [
+      '/countries/fr/all/?from=app',
+      'href="/countries/fr/?from=app"',
+      'href="../"',
+      'href="../../../privacy/"',
+      '<link rel="canonical" href="https://sortinggeography.com/countries/fr/all/">',
+    ],
   ]) {
     const res = await fetch(base + path, { headers: { Accept: 'text/html' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
     assert.equal(res.status, 200, `${path}: HTTP ${res.status}`);
     const body = await res.text();
     assert.ok(body.includes(wantLink), `${path}: missing inner link ${wantLink}`);
     assert.equal(body.includes(absentLink), false, `${path}: unrewritten link ${absentLink} still present`);
-    assert.equal(body.includes('data.worldbank.org/indicator/AG.LND.TOTL.K2?from=app'), false, `${path}: external link must not get from=app`);
-    assert.equal(body.includes('privacy/?from=app'), false, `${path}: non-country link must not get from=app`);
-    assert.ok(body.includes('<link rel="canonical" href="https://sortinggeography.com/countries/fr/'), `${path}: canonical link changed`);
+    assert.ok(body.includes('href="https://data.worldbank.org/indicator/AG.LND.TOTL.K2"'), `${path}: external World Bank link changed`);
+    assert.ok(body.includes(wantPrivacy), `${path}: privacy link ${wantPrivacy} changed`);
+    assert.ok(body.includes(wantCanonical), `${path}: canonical link changed`);
   }
 
-  // Trailing-slash redirect on a country page preserves ?from=app.
+  // Trailing-slash redirect on a country page preserves ?from=app and sets private, no-store.
   const redir = await fetch(base + '/countries/fr?from=app', { headers: { Accept: 'text/html' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
   await redir.arrayBuffer();
   assert.ok(redir.status >= 300 && redir.status < 400, `/countries/fr?from=app: expected redirect, got ${redir.status}`);
   const loc = new URL(redir.headers.get('Location'), base);
   assert.equal(loc.pathname, '/countries/fr/');
   assert.equal(loc.searchParams.get('from'), 'app', `redirect dropped from=app: ${redir.headers.get('Location')}`);
+  assert.equal(redir.headers.get('Cache-Control'), 'private, no-store', '/countries/fr?from=app: redirect Cache-Control');
 });
 
 test('country pages with ?from=app use private, no-store caching', async () => {
@@ -241,6 +254,34 @@ test('country pages with ?from=app use private, no-store caching', async () => {
     assert.equal(res.headers.get('ETag'), null, `${path}: ETag`);
     assert.equal(res.headers.get('Last-Modified'), null, `${path}: Last-Modified`);
   }
+});
+
+test('HEAD on country pages with ?from=app matches GET headers and redirect handling without a body', async () => {
+  const res = await fetch(base + '/countries/fr/?from=app', {
+    method: 'HEAD',
+    headers: { Accept: 'text/html' },
+    redirect: 'manual',
+    signal: AbortSignal.timeout(15000),
+  });
+  assert.equal(res.status, 200, `HEAD /countries/fr/?from=app: HTTP ${res.status}`);
+  assert.equal(res.headers.get('Cache-Control'), 'private, no-store', 'HEAD Cache-Control');
+  assert.equal(res.headers.get('ETag'), null, 'HEAD ETag');
+  assert.equal(res.headers.get('Last-Modified'), null, 'HEAD Last-Modified');
+  assert.equal(res.headers.get('Content-Length'), null, 'HEAD Content-Length');
+  assert.equal(await res.text(), '', 'HEAD must have empty body');
+
+  const redir = await fetch(base + '/countries/fr?from=app', {
+    method: 'HEAD',
+    headers: { Accept: 'text/html' },
+    redirect: 'manual',
+    signal: AbortSignal.timeout(15000),
+  });
+  assert.ok(redir.status >= 300 && redir.status < 400, `HEAD /countries/fr?from=app: expected redirect, got ${redir.status}`);
+  const loc = new URL(redir.headers.get('Location'), base);
+  assert.equal(loc.pathname, '/countries/fr/');
+  assert.equal(loc.searchParams.get('from'), 'app', `HEAD redirect dropped from=app: ${redir.headers.get('Location')}`);
+  assert.equal(redir.headers.get('Cache-Control'), 'private, no-store', 'HEAD redirect Cache-Control');
+  assert.equal(await redir.text(), '', 'HEAD redirect must have empty body');
 });
 
 test('country pages without from=app (and non-country pages with from=app) are byte-identical to today', async () => {
