@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 import { RELEASE_UTC_MS, launchState } from '../src/launch.js';
-import { serveAsset, stampLaunch } from '../src/pages.js';
+import { serveAsset, stampLaunch, isCountryFromApp, rewriteCountryHref } from '../src/pages.js';
 
 const BEFORE = RELEASE_UTC_MS - 1;
 const AT = RELEASE_UTC_MS;
@@ -145,4 +145,95 @@ test('a visitor clock a day fast is not told "out" early: the server clock wins'
   // offset puts it back an hour before the moment.
   assert.equal(t.rootAttrs['data-launch'], 'pre');
   assert.deepEqual(t.cells.map((c) => c.textContent), ['0', '01', '00', '00']);
+});
+
+// ---- Country pages opened from the app (?from=app) -------------------------
+test('isCountryFromApp matches only /countries/* with from=app', () => {
+  assert.equal(isCountryFromApp(new URL('https://sortinggeography.com/countries/fr/?from=app')), true);
+  assert.equal(isCountryFromApp(new URL('https://sortinggeography.com/countries/fr/all/?from=app')), true);
+  assert.equal(isCountryFromApp(new URL('https://sortinggeography.com/countries/fr/?x=1&from=app')), true);
+  assert.equal(isCountryFromApp(new URL('https://sortinggeography.com/countries/fr/')), false);
+  assert.equal(isCountryFromApp(new URL('https://sortinggeography.com/countries/fr/?from=web')), false);
+  assert.equal(isCountryFromApp(new URL('https://sortinggeography.com/?from=app')), false);
+  assert.equal(isCountryFromApp(new URL('https://sortinggeography.com/privacy/?from=app')), false);
+});
+
+test('rewriteCountryHref keeps from=app on country links and leaves others untouched', () => {
+  const shortUrl = new URL('https://sortinggeography.com/countries/fr/?from=app');
+  const allUrl = new URL('https://sortinggeography.com/countries/fr/all/?from=app');
+  assert.equal(rewriteCountryHref('./all/', shortUrl), '/countries/fr/all/?from=app');
+  assert.equal(rewriteCountryHref('../', allUrl), '/countries/fr/?from=app');
+  assert.equal(rewriteCountryHref('../de/', shortUrl), '/countries/de/?from=app');
+  assert.equal(rewriteCountryHref('../../de/', allUrl), '/countries/de/?from=app');
+  assert.equal(rewriteCountryHref('/countries/jp/#sec-size', shortUrl), '/countries/jp/?from=app#sec-size');
+  assert.equal(rewriteCountryHref('./all/?x=1#top', shortUrl), '/countries/fr/all/?x=1&from=app#top');
+  assert.equal(rewriteCountryHref('./all/?from=app', shortUrl), '/countries/fr/all/?from=app');
+  // Non-country, external, anchor, protocol-relative, empty: untouched (null).
+  for (const href of ['', '#sec-size', '../../', '../../#faq', '../../privacy/',
+    'https://data.worldbank.org/indicator/AG.LND.TOTL.K2', 'mailto:support@sortinggeography.com',
+    '//evil.example/countries/fr/']) {
+    assert.equal(rewriteCountryHref(href, shortUrl), null, `should not rewrite ${href}`);
+  }
+});
+
+test('serveAsset with ?from=app on a country page removes .fromgame, rewrites country links, and sets private no-store', async () => {
+  const handlers = new Map();
+  globalThis.HTMLRewriter = class {
+    onDocument() { return this; }
+    on(selector, handler) { handlers.set(selector, handler); return this; }
+    transform(res) { return res; }
+  };
+  try {
+    const env = { ASSETS: { fetch: async () => htmlResponse() } };
+    const req = new Request('https://sortinggeography.com/countries/fr/?from=app', { headers: { Accept: 'text/html' } });
+    const res = await serveAsset(req, env, AFTER);
+    assert.equal(res.headers.get('Cache-Control'), 'private, no-store');
+    assert.equal(res.headers.get('ETag'), null);
+    assert.equal(res.headers.get('Last-Modified'), null);
+    assert.ok(handlers.has('.fromgame'), 'missing .fromgame handler');
+    assert.ok(handlers.has('a[href]'), 'missing a[href] handler');
+    let removed = false;
+    handlers.get('.fromgame').element({ remove: () => { removed = true; } });
+    assert.equal(removed, true);
+    let setTo = null;
+    handlers.get('a[href]').element({
+      getAttribute: () => '../de/',
+      setAttribute: (k, v) => { if (k === 'href') setTo = v; },
+    });
+    assert.equal(setTo, '/countries/de/?from=app');
+  } finally {
+    delete globalThis.HTMLRewriter;
+  }
+});
+
+test('serveAsset preserves ?from=app across trailing-slash redirects on country pages', async () => {
+  const env = {
+    ASSETS: {
+      fetch: async () => new Response(null, { status: 307, headers: { Location: '/countries/fr/' } }),
+    },
+  };
+  const req = new Request('https://sortinggeography.com/countries/fr?from=app', { headers: { Accept: 'text/html' } });
+  const res = await serveAsset(req, env, AFTER);
+  assert.equal(res.status, 307);
+  assert.equal(res.headers.get('Location'), '/countries/fr/?from=app');
+  assert.equal(res.headers.get('Cache-Control'), 'private, no-store');
+});
+
+test('serveAsset without from=app (or on non-country pages) does not register .fromgame or link rewriters', async () => {
+  for (const url of ['https://sortinggeography.com/countries/fr/', 'https://sortinggeography.com/?from=app']) {
+    const selectors = [];
+    globalThis.HTMLRewriter = class {
+      onDocument() { return this; }
+      on(selector) { selectors.push(selector); return this; }
+      transform(res) { return res; }
+    };
+    try {
+      const env = { ASSETS: { fetch: async () => htmlResponse() } };
+      const res = await serveAsset(new Request(url, { headers: { Accept: 'text/html' } }), env, AFTER);
+      assert.deepEqual(selectors, ['html'], `${url}: unexpected selectors ${selectors}`);
+      assert.equal(res.headers.get('Cache-Control'), 'no-cache', `${url}: Cache-Control`);
+    } finally {
+      delete globalThis.HTMLRewriter;
+    }
+  }
 });

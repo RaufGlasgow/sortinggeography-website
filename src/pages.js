@@ -11,30 +11,62 @@ import { launchState } from './launch.js';
 // the asset layer answers 304 (the FILE has not changed), and the visitor keeps
 // seeing the countdown after the moment. Pages are a few kilobytes; always
 // sending them whole is the honest trade.
+export function isCountryFromApp(url) {
+  return url.pathname.startsWith('/countries/') && url.searchParams.get('from') === 'app';
+}
+
+// Preserve from=app on same-origin links to country pages (all/, summary, other
+// countries); leave anchors, external links and non-country site links alone.
+export function rewriteCountryHref(href, pageUrl) {
+  if (!href || href.startsWith('#')) return null;
+  let target;
+  try {
+    target = new URL(href, pageUrl);
+  } catch {
+    return null;
+  }
+  if (target.origin !== pageUrl.origin) return null;
+  if (!target.pathname.startsWith('/countries/')) return null;
+  target.searchParams.set('from', 'app');
+  return target.pathname + target.search + target.hash;
+}
+
 export async function serveAsset(request, env, nowMs) {
+  const url = new URL(request.url);
   const accept = request.headers.get('Accept') || '';
   const looksLikePage = request.method === 'GET' &&
-    (accept.includes('text/html') || !/\.[a-z0-9]+$/i.test(new URL(request.url).pathname) ||
-     new URL(request.url).pathname.endsWith('.html'));
+    (accept.includes('text/html') || !/\.[a-z0-9]+$/i.test(url.pathname) ||
+     url.pathname.endsWith('.html'));
   if (!looksLikePage) return env.ASSETS.fetch(request);
 
+  const fromApp = isCountryFromApp(url);
   const headers = new Headers(request.headers);
   headers.delete('If-None-Match');
   headers.delete('If-Modified-Since');
   const response = await env.ASSETS.fetch(new Request(request, { headers }));
+  if (fromApp && response.status >= 300 && response.status < 400) {
+    const loc = response.headers.get('Location');
+    const rewritten = loc ? rewriteCountryHref(loc, url) : null;
+    if (rewritten) {
+      const out = new Response(response.body, response);
+      out.headers.set('Location', rewritten);
+      out.headers.set('Cache-Control', 'private, no-store');
+      return out;
+    }
+  }
   if (!(response.headers.get('Content-Type') || '').includes('text/html')) return response;
-  return stampLaunch(response, nowMs);
+  return stampLaunch(response, nowMs, globalThis.HTMLRewriter, fromApp ? url : null);
 }
 
-export function stampLaunch(response, nowMs, Rewriter = globalThis.HTMLRewriter) {
+export function stampLaunch(response, nowMs, Rewriter = globalThis.HTMLRewriter, fromAppUrl = null) {
   const out = new Response(response.body, response);
   out.headers.delete('ETag');
   out.headers.delete('Last-Modified');
-  out.headers.set('Cache-Control', 'no-cache');
+  out.headers.set('Cache-Control', fromAppUrl ? 'private, no-store' : 'no-cache');
   // The body changes length (attributes added, comments removed).
   out.headers.delete('Content-Length');
   const state = launchState(nowMs);
-  return new Rewriter()
+  let rewriter = new Rewriter()
     // No served page carries an HTML comment (18.9b B5, 18.9c). The source
     // pages keep theirs: build markers (`<!-- launch:NAME -->`,
     // `<!-- feature:NAME -->`) and notes for whoever edits the page, none of
@@ -54,6 +86,24 @@ export function stampLaunch(response, nowMs, Rewriter = globalThis.HTMLRewriter)
         // visitor whose clock is wrong.
         el.setAttribute('data-now', String(nowMs));
       },
-    })
-    .transform(out);
+    });
+  if (fromAppUrl) {
+    // Country pages opened in the app's in-app browser (?from=app): hide the
+    // "Back to the game" bar (players return via the in-app browser's Done
+    // button) and keep from=app on links to other country pages (all/, summary,
+    // other countries) so the bar stays hidden while browsing.
+    rewriter = rewriter
+      .on('.fromgame', {
+        element(el) {
+          el.remove();
+        },
+      })
+      .on('a[href]', {
+        element(el) {
+          const rewritten = rewriteCountryHref(el.getAttribute('href'), fromAppUrl);
+          if (rewritten !== null) el.setAttribute('href', rewritten);
+        },
+      });
+  }
+  return rewriter.transform(out);
 }

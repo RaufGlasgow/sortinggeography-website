@@ -181,3 +181,85 @@ test('the real worker refuses a CSP report over 8 KB sent with no Content-Length
   await res.arrayBuffer();
   assert.equal(res.status, 413);
 });
+
+// Country pages opened from the app (?from=app): hide the .fromgame bar, keep
+// from=app on inner country links, never cache as plain pages; plain pages and
+// non-country pages stay byte-identical to today.
+function stripComments(source) {
+  const [head, ...rest] = source.split('<!--');
+  return head + rest.map((piece) => {
+    const end = piece.indexOf('-->');
+    assert.notEqual(end, -1, 'a comment is never closed');
+    return piece.slice(end + 3);
+  }).join('');
+}
+
+const STAMPED = /^(<!doctype html>\s*<html\b[^>]*?) data-launch="(?:pre|out)" data-now="\d+"(>)/i;
+
+test('country pages with ?from=app hide the .fromgame bar', async () => {
+  for (const path of ['/countries/fr/?from=app', '/countries/fr/all/?from=app']) {
+    const res = await fetch(base + path, { headers: { Accept: 'text/html' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
+    assert.equal(res.status, 200, `${path}: HTTP ${res.status}`);
+    const body = await res.text();
+    assert.equal(body.includes('class="fromgame"'), false, `${path}: .fromgame bar still present`);
+    assert.equal(body.includes('Back to the game'), false, `${path}: "Back to the game" still present`);
+    assert.equal(body.includes('Opened from the game'), false, `${path}: "Opened from the game" still present`);
+    assert.ok(body.includes('<h1') && body.includes('</main>') && body.includes('</html>'), `${path}: page cut short`);
+  }
+});
+
+test('country pages with ?from=app keep from=app on inner country links and redirects', async () => {
+  for (const [path, wantLink, absentLink] of [
+    ['/countries/fr/?from=app', 'href="/countries/fr/all/?from=app"', 'href="./all/"'],
+    ['/countries/fr/all/?from=app', 'href="/countries/fr/?from=app"', 'href="../"'],
+  ]) {
+    const res = await fetch(base + path, { headers: { Accept: 'text/html' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
+    assert.equal(res.status, 200, `${path}: HTTP ${res.status}`);
+    const body = await res.text();
+    assert.ok(body.includes(wantLink), `${path}: missing inner link ${wantLink}`);
+    assert.equal(body.includes(absentLink), false, `${path}: unrewritten link ${absentLink} still present`);
+    assert.equal(body.includes('data.worldbank.org/indicator/AG.LND.TOTL.K2?from=app'), false, `${path}: external link must not get from=app`);
+    assert.equal(body.includes('privacy/?from=app'), false, `${path}: non-country link must not get from=app`);
+    assert.ok(body.includes('<link rel="canonical" href="https://sortinggeography.com/countries/fr/'), `${path}: canonical link changed`);
+  }
+
+  // Trailing-slash redirect on a country page preserves ?from=app.
+  const redir = await fetch(base + '/countries/fr?from=app', { headers: { Accept: 'text/html' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
+  await redir.arrayBuffer();
+  assert.ok(redir.status >= 300 && redir.status < 400, `/countries/fr?from=app: expected redirect, got ${redir.status}`);
+  const loc = new URL(redir.headers.get('Location'), base);
+  assert.equal(loc.pathname, '/countries/fr/');
+  assert.equal(loc.searchParams.get('from'), 'app', `redirect dropped from=app: ${redir.headers.get('Location')}`);
+});
+
+test('country pages with ?from=app use private, no-store caching', async () => {
+  for (const path of ['/countries/fr/?from=app', '/countries/fr/all/?from=app']) {
+    const res = await fetch(base + path, { headers: { Accept: 'text/html' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
+    await res.arrayBuffer();
+    assert.equal(res.status, 200, `${path}: HTTP ${res.status}`);
+    assert.equal(res.headers.get('Cache-Control'), 'private, no-store', `${path}: Cache-Control`);
+    assert.equal(res.headers.get('ETag'), null, `${path}: ETag`);
+    assert.equal(res.headers.get('Last-Modified'), null, `${path}: Last-Modified`);
+  }
+});
+
+test('country pages without from=app (and non-country pages with from=app) are byte-identical to today', async () => {
+  for (const [path, file] of [
+    ['/countries/fr/', 'countries/fr/index.html'],
+    ['/countries/fr/all/', 'countries/fr/all/index.html'],
+    ['/countries/fr/?from=other', 'countries/fr/index.html'],
+    ['/?from=app', 'index.html'],
+    ['/privacy/?from=app', 'privacy/index.html'],
+  ]) {
+    const res = await fetch(base + path, { headers: { Accept: 'text/html' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
+    assert.equal(res.status, 200, `${path}: HTTP ${res.status}`);
+    assert.equal(res.headers.get('Cache-Control'), 'no-cache', `${path}: Cache-Control`);
+    const sent = await res.text();
+    const expected = stripComments(readFileSync(new URL(file, SITE), 'utf8'));
+    assert.match(sent, STAMPED, `${path}: <html> not stamped`);
+    assert.equal(sent.replace(STAMPED, '$1$2'), expected, `${path}: page differs from source minus comments`);
+    if (path.startsWith('/countries/')) {
+      assert.ok(sent.includes('class="fromgame"') && sent.includes('Back to the game'), `${path}: .fromgame bar missing`);
+    }
+  }
+});
