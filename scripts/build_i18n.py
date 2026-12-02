@@ -241,6 +241,8 @@ def render(lang: str, root: pathlib.Path = ROOT, page: str = "index") -> str:
         if name == "@howToPlay":
             return how_to_play_html(lang, s, rp, lp, root)
         if name == "@exampleLabel":
+            if not site_i18n.has_example_label(site_i18n.strings("en", root)):
+                raise SystemExit(f"{tpl_path}: site_en.arb is missing or has empty {site_i18n.EXAMPLE_LABEL_KEY}")
             if not site_i18n.has_example_label(s):
                 return ""
             return f'<span class="a-board-label">{safe(s[site_i18n.EXAMPLE_LABEL_KEY], rp, lp)}</span> '
@@ -283,36 +285,54 @@ EXAMPLE_INTERACTIVE_CSS = re.compile(
 
 
 def check_home_example_board(root: pathlib.Path = ROOT) -> list[str]:
-    """Check the home-page example board has its visible label in <figcaption> and no interactive affordances."""
+    """Check every published language's home-page example board label and non-interactive guard."""
     bad: list[str] = []
     en = site_i18n.strings("en", root)
-    expected_label = en.get(site_i18n.EXAMPLE_LABEL_KEY, "").strip()
-    if not expected_label:
+    en_label = en.get(site_i18n.EXAMPLE_LABEL_KEY, "").strip()
+    if not en_label:
         bad.append(f"site_en.arb: missing or empty {site_i18n.EXAMPLE_LABEL_KEY}")
         return bad
-    p = root / "index.html"
-    if not p.is_file():
-        return ["index.html is missing"]
-    text = p.read_text(encoding="utf-8")
-    m = re.search(
-        r'<div class="a-sample">\s*(<figure\b[^>]*class="[^"]*\ba-board\b[^"]*"[^>]*>.*?</figure>)',
-        text,
-        re.S,
-    )
-    if not m:
-        bad.append('index.html: missing <figure class="a-board"> inside .a-sample')
-        return bad
-    fig = m.group(1)
-    cap_m = re.search(r"<figcaption\b[^>]*>(.*?)</figcaption>", fig, re.S)
-    if not cap_m:
-        bad.append("index.html: example board <figure> is missing <figcaption>")
-    else:
-        cap = cap_m.group(1)
-        label_m = re.search(r'<span\b[^>]*class="[^"]*\ba-board-label\b[^"]*"[^>]*>(.*?)</span>', cap, re.S)
-        if not label_m or html.unescape(label_m.group(1)).strip() != expected_label:
-            bad.append(f"index.html: example board <figcaption> must carry label {expected_label!r}")
-    for im in EXAMPLE_INTERACTIVE_ATTR.finditer(fig):
-        bad.append(f"index.html: example board has interactive affordance {im.group(0)!r}")
+    for lang in ["en", *site_i18n.published(root)]:
+        rel = page_path(lang, "index")
+        if lang == "en":
+            s = en
+        else:
+            try:
+                s = site_i18n.strings(lang, root)
+            except SystemExit as e:
+                bad.append(str(e))
+                continue
+        p = root / rel
+        if not p.is_file():
+            bad.append(f"{rel} is missing")
+            continue
+        text = p.read_text(encoding="utf-8")
+        m = re.search(
+            r'<div class="a-sample">\s*(<figure\b[^>]*class="[^"]*\ba-board\b[^"]*"[^>]*>.*?</figure>)',
+            text,
+            re.S,
+        )
+        if not m:
+            bad.append(f'{rel}: missing <figure class="a-board"> inside .a-sample')
+            continue
+        fig = m.group(1)
+        cap_m = re.search(r"<figcaption\b[^>]*>(.*?)</figcaption>", fig, re.S)
+        if not cap_m:
+            bad.append(f"{rel}: example board <figure> is missing <figcaption>")
+        else:
+            cap = cap_m.group(1)
+            label_m = re.search(r'<span\b[^>]*class="[^"]*\ba-board-label\b[^"]*"[^>]*>(.*?)</span>', cap, re.S)
+            if site_i18n.has_example_label(s):
+                expected = s[site_i18n.EXAMPLE_LABEL_KEY].strip()
+                if not label_m or html.unescape(label_m.group(1)).strip() != expected:
+                    bad.append(f"{rel}: example board <figcaption> must carry label {expected!r}")
+            else:
+                if label_m or "a-board-label" in text:
+                    bad.append(f"{rel}: must omit .a-board-label while {site_i18n.EXAMPLE_LABEL_KEY} is untranslated")
+                if en_label in text or en_label in html.unescape(text):
+                    bad.append(f"{rel}: English {site_i18n.EXAMPLE_LABEL_KEY} ({en_label!r}) leaked onto {lang} page")
+        for im in EXAMPLE_INTERACTIVE_ATTR.finditer(fig):
+            bad.append(f"{rel}: example board has interactive affordance {im.group(0)!r}")
     css_path = root / "style.css"
     if css_path.is_file():
         css = re.sub(r"/\*.*?\*/", " ", css_path.read_text(encoding="utf-8"), flags=re.S)
@@ -370,7 +390,12 @@ def gates(root: pathlib.Path = ROOT) -> list[str]:
             if not p.exists():
                 bad.append(f"{page_path(lang, page)} is missing; run scripts/build_i18n.py")
                 continue
-            if empty_regions(p.read_text(encoding="utf-8")) != empty_regions(render(lang, root, page)):
+            try:
+                rendered = render(lang, root, page)
+            except SystemExit as e:
+                bad.append(str(e))
+                continue
+            if empty_regions(p.read_text(encoding="utf-8")) != empty_regions(rendered):
                 bad.append(f"{page_path(lang, page)} is stale or hand-edited; run scripts/build_i18n.py")
     # pm-release 2026-11-20: the hold is a gate. A built language page the game has not shipped must be in
     # .assetsignore (never uploaded, a 404); a served one must not be.

@@ -4414,9 +4414,122 @@ def _check_home_example_board() -> None:
             site_i18n._load.cache_clear()
             return build_i18n.gates(root)
         finally:
+            site_i18n._load.cache_clear()
             shutil.rmtree(root)
 
     _run("dropping exampleLabel from site_en.arb -> gates() red", True, dropped_en_key)
+
+    def en_key_missing_fails_render(empty: bool = False):
+        root = copy_site()
+        try:
+            p = root / "src/i18n/site_en.arb"
+            data = json.loads(p.read_text(encoding="utf-8"))
+            if empty:
+                data[site_i18n.EXAMPLE_LABEL_KEY] = "   "
+            else:
+                data.pop(site_i18n.EXAMPLE_LABEL_KEY, None)
+                data.pop("@" + site_i18n.EXAMPLE_LABEL_KEY, None)
+            p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            site_i18n._load.cache_clear()
+            try:
+                build_i18n.render("en", root, "index")
+            except SystemExit as e:
+                return [str(e)]
+            return []
+        finally:
+            site_i18n._load.cache_clear()
+            shutil.rmtree(root)
+
+    _run(
+        "missing exampleLabel in site_en.arb -> render() raises SystemExit",
+        True,
+        lambda: en_key_missing_fails_render(empty=False),
+    )
+    _run(
+        "empty exampleLabel in site_en.arb -> render() raises SystemExit",
+        True,
+        lambda: en_key_missing_fails_render(empty=True),
+    )
+
+    pub_langs = site_i18n.published(ROOT)
+    assert pub_langs, "expected at least one published non-English language"
+    sample_lang = pub_langs[0]
+    sample_page = build_i18n.page_path(sample_lang, "index")
+
+    def translated_lang_missing_label():
+        root = copy_site()
+        try:
+            p = root / site_i18n.I18N / site_i18n.arb_name(sample_lang)
+            data = json.loads(p.read_text(encoding="utf-8"))
+            data[site_i18n.EXAMPLE_LABEL_KEY] = "Beispiel aus dem Spiel"
+            p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            site_i18n._load.cache_clear()
+            return build_i18n.check_home_example_board(root)
+        finally:
+            site_i18n._load.cache_clear()
+            shutil.rmtree(root)
+
+    _run(
+        f"{sample_lang} has exampleLabel in ARB but {sample_page} lacks label -> red",
+        True,
+        translated_lang_missing_label,
+    )
+
+    def translated_lang_with_label_green():
+        root = copy_site()
+        try:
+            p = root / site_i18n.I18N / site_i18n.arb_name(sample_lang)
+            data = json.loads(p.read_text(encoding="utf-8"))
+            data[site_i18n.EXAMPLE_LABEL_KEY] = "Beispiel aus dem Spiel"
+            p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            site_i18n._load.cache_clear()
+            (root / sample_page).write_text(
+                build_i18n.render(sample_lang, root, "index"),
+                encoding="utf-8",
+            )
+            return build_i18n.check_home_example_board(root)
+        finally:
+            site_i18n._load.cache_clear()
+            shutil.rmtree(root)
+
+    _run(
+        f"{sample_lang} with exampleLabel in ARB and rebuilt {sample_page} -> green",
+        False,
+        translated_lang_with_label_green,
+    )
+
+    def non_en_leaked_label():
+        root = copy_site()
+        try:
+            edit(
+                root,
+                sample_page,
+                '<figcaption><span class="a-bq">',
+                '<figcaption><span class="a-board-label">Example from the game</span> <span class="a-bq">',
+            )
+            return build_i18n.check_home_example_board(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run(
+        f"untranslated {sample_lang} page carrying English label -> red",
+        True,
+        non_en_leaked_label,
+    )
+
+    def non_en_interactive_affordance():
+        root = copy_site()
+        try:
+            edit(root, sample_page, '<ol class="a-board-list">', '<ol class="a-board-list" role="listbox">')
+            return build_i18n.check_home_example_board(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run(
+        f"adding role=listbox on non-English {sample_page} -> red",
+        True,
+        non_en_interactive_affordance,
+    )
 
 
 _check_home_example_board()
