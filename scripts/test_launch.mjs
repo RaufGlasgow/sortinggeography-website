@@ -112,15 +112,19 @@ function runCountdown({ clientNow, serverNow, stamped }) {
     setAttribute: (k, v) => { rootAttrs[k] = v; },
   };
   const intervals = [];
+  const timeouts = [];
+  const reloads = [];
   const context = {
     document: { documentElement: root, querySelector: () => cd },
     Date: { now: () => clientNow },
     Number, Math, String, isFinite,
     setInterval: (fn) => { intervals.push(fn); return 1; },
     clearInterval: () => {},
+    setTimeout: (fn, ms) => { timeouts.push({ fn, ms }); return 2; },
+    location: { reload: () => reloads.push(1) },
   };
   vm.runInNewContext(readFileSync(new URL('../countdown.js', import.meta.url), 'utf8'), context);
-  return { rootAttrs, cd, cells, intervals };
+  return { rootAttrs, cd, cells, intervals, timeouts, reloads, setNow: (n) => { context.Date.now = () => n; } };
 }
 
 test('countdown before the moment shows the timer and stays pre', () => {
@@ -134,6 +138,26 @@ test('countdown before the moment shows the timer and stays pre', () => {
 test('countdown at the moment flips the page to out', () => {
   const t = runCountdown({ clientNow: AT, stamped: 'pre' });
   assert.equal(t.rootAttrs['data-launch'], 'out');
+});
+
+test('a page counting down live reloads once at zero to get the store links', () => {
+  const t = runCountdown({ clientNow: BEFORE, stamped: 'pre' });
+  assert.equal(t.intervals.length, 1);
+  t.setNow(AT);
+  t.intervals[0]();
+  assert.equal(t.rootAttrs['data-launch'], 'out');
+  assert.equal(t.timeouts.length, 1);
+  assert.equal(t.timeouts[0].ms, 2000);
+  t.timeouts[0].fn();
+  assert.equal(t.reloads.length, 1);
+});
+
+test('a page loaded at or after the moment never reloads (no reload loop)', () => {
+  for (const stamped of ['pre', 'out']) {
+    const t = runCountdown({ clientNow: AFTER, stamped });
+    assert.equal(t.timeouts.length, 0);
+    assert.equal(t.reloads.length, 0);
+  }
 });
 
 test('countdown after the moment flips to out', () => {

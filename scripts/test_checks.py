@@ -146,7 +146,7 @@ def drop_sitemap_url(root: pathlib.Path, loc: str) -> None:
     p = root / "sitemap.xml"
     text = p.read_text(encoding="utf-8")
     new, count = re.subn(
-        rf"[ \t]*<url>.*?<loc>{re.escape(loc)}</loc>.*?</url>\n?",
+        rf"[ \t]*<url>(?:(?!</url>).)*?<loc>{re.escape(loc)}</loc>(?:(?!</url>).)*?</url>\n?",
         "",
         text,
         count=1,
