@@ -51,12 +51,25 @@ HOW_TO_PLAY_KEYS = (
     "howToPlayStep6Body",
     "howToPlayStep6Alt",
 )
-OPTIONAL_KEYS = frozenset(HOW_TO_PLAY_KEYS)
+# Home-page example board label: required in site_en.arb; optional in
+# non-English site_<lang>.arb until the game's translation pipeline supplies it.
+EXAMPLE_LABEL_KEY = "exampleLabel"
+OPTIONAL_GROUPS = (
+    frozenset(HOW_TO_PLAY_KEYS),
+    frozenset((EXAMPLE_LABEL_KEY,)),
+)
+OPTIONAL_KEYS = frozenset().union(*OPTIONAL_GROUPS)
 
 
 def has_how_to_play(s: dict[str, str]) -> bool:
     """True when every illustrated How to play key is present and non-empty."""
     return all(isinstance(s.get(k), str) and s[k].strip() for k in HOW_TO_PLAY_KEYS)
+
+
+def has_example_label(s: dict[str, str]) -> bool:
+    """True when exampleLabel is present and non-empty."""
+    v = s.get(EXAMPLE_LABEL_KEY)
+    return isinstance(v, str) and bool(v.strip())
 
 
 def arb_name(lang: str) -> str:
@@ -103,14 +116,21 @@ def strings(lang: str, root: pathlib.Path = ROOT) -> dict[str, str]:
     if not p.exists():
         raise SystemExit(f"{p.relative_to(root)}: missing (language {lang} is published)")
     got = {k: v for k, v in _load(str(p)).items() if not k.startswith("@")}
-    present_opt = set(got) & OPTIONAL_KEYS
-    required = set(en) if present_opt else (set(en) - OPTIONAL_KEYS)
-    missing = sorted(required - set(got))
-    extra = sorted(set(got) - set(en))
-    empty_opt = sorted(
-        k for k in present_opt
-        if not isinstance(got[k], str) or not got[k].strip()
-    )
+    en_keys = set(en)
+    got_keys = set(got)
+    required = en_keys - OPTIONAL_KEYS
+    empty_opt_list: list[str] = []
+    for group in OPTIONAL_GROUPS:
+        present = got_keys & group
+        if present:
+            required |= (group & en_keys)
+            empty_opt_list.extend(
+                k for k in present
+                if not isinstance(got[k], str) or not got[k].strip()
+            )
+    missing = sorted(required - got_keys)
+    extra = sorted(got_keys - en_keys)
+    empty_opt = sorted(empty_opt_list)
     if missing or extra or empty_opt:
         parts = []
         if missing or extra:

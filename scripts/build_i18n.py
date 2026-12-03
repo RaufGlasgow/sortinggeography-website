@@ -240,6 +240,12 @@ def render(lang: str, root: pathlib.Path = ROOT, page: str = "index") -> str:
             return f'\n      <a href="#how-to-play">{safe(s["navHowToPlay"], rp, lp)}</a>'
         if name == "@howToPlay":
             return how_to_play_html(lang, s, rp, lp, root)
+        if name == "@exampleLabel":
+            if not site_i18n.has_example_label(site_i18n.strings("en", root)):
+                raise SystemExit(f"{tpl_path}: site_en.arb is missing or has empty {site_i18n.EXAMPLE_LABEL_KEY}")
+            if not site_i18n.has_example_label(s):
+                return ""
+            return f'<span class="a-board-label">{safe(s[site_i18n.EXAMPLE_LABEL_KEY], rp, lp)}</span> '
         if name.startswith("@"):
             raise SystemExit(f"{tpl_path}: unknown marker {m.group(0)}")
         if name not in s:
@@ -268,12 +274,86 @@ def _load_allow(root: pathlib.Path) -> dict:
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
 
 
+EXAMPLE_INTERACTIVE_ATTR = re.compile(
+    r'\b(?:tabindex\s*=|draggable\s*=|role\s*=\s*["\']?(?:button|listbox|option)\b)',
+    re.I,
+)
+EXAMPLE_INTERACTIVE_CSS = re.compile(
+    r'cursor\s*:\s*(?:grab|grabbing|pointer|move)\b',
+    re.I,
+)
+
+
+def check_home_example_board(root: pathlib.Path = ROOT) -> list[str]:
+    """Check every published language's home-page example board label and non-interactive guard."""
+    bad: list[str] = []
+    en = site_i18n.strings("en", root)
+    en_label = en.get(site_i18n.EXAMPLE_LABEL_KEY, "").strip()
+    if not en_label:
+        bad.append(f"site_en.arb: missing or empty {site_i18n.EXAMPLE_LABEL_KEY}")
+        return bad
+    for lang in ["en", *site_i18n.published(root)]:
+        rel = page_path(lang, "index")
+        if lang == "en":
+            s = en
+        else:
+            try:
+                s = site_i18n.strings(lang, root)
+            except SystemExit as e:
+                bad.append(str(e))
+                continue
+        p = root / rel
+        if not p.is_file():
+            bad.append(f"{rel} is missing")
+            continue
+        text = p.read_text(encoding="utf-8")
+        m = re.search(
+            r'<div class="a-sample">\s*(<figure\b[^>]*class="[^"]*\ba-board\b[^"]*"[^>]*>.*?</figure>)',
+            text,
+            re.S,
+        )
+        if not m:
+            bad.append(f'{rel}: missing <figure class="a-board"> inside .a-sample')
+            continue
+        fig = m.group(1)
+        cap_m = re.search(r"<figcaption\b[^>]*>(.*?)</figcaption>", fig, re.S)
+        if not cap_m:
+            bad.append(f"{rel}: example board <figure> is missing <figcaption>")
+        else:
+            cap = cap_m.group(1)
+            label_m = re.search(r'<span\b[^>]*class="[^"]*\ba-board-label\b[^"]*"[^>]*>(.*?)</span>', cap, re.S)
+            if site_i18n.has_example_label(s):
+                expected = s[site_i18n.EXAMPLE_LABEL_KEY].strip()
+                if not label_m or html.unescape(label_m.group(1)).strip() != expected:
+                    bad.append(f"{rel}: example board <figcaption> must carry label {expected!r}")
+            else:
+                if label_m or "a-board-label" in text:
+                    bad.append(f"{rel}: must omit .a-board-label while {site_i18n.EXAMPLE_LABEL_KEY} is untranslated")
+                if en_label in text or en_label in html.unescape(text):
+                    bad.append(f"{rel}: English {site_i18n.EXAMPLE_LABEL_KEY} ({en_label!r}) leaked onto {lang} page")
+        for im in EXAMPLE_INTERACTIVE_ATTR.finditer(fig):
+            bad.append(f"{rel}: example board has interactive affordance {im.group(0)!r}")
+    css_path = root / "style.css"
+    if css_path.is_file():
+        css = re.sub(r"/\*.*?\*/", " ", css_path.read_text(encoding="utf-8"), flags=re.S)
+        for rule_m in re.finditer(r"([^{}]+)\{([^{}]*)\}", css):
+            selector, body = rule_m.group(1), rule_m.group(2)
+            if ".a-board" in selector or ".a-sample" in selector:
+                if ":hover" in selector:
+                    bad.append(f"style.css: example board selector {selector.strip()!r} must not have :hover")
+                cm = EXAMPLE_INTERACTIVE_CSS.search(body)
+                if cm:
+                    bad.append(f"style.css: example board selector {selector.strip()!r} has {cm.group(0)!r}")
+    return bad
+
+
 def gates(root: pathlib.Path = ROOT) -> list[str]:
     bad = []
     en = site_i18n.strings("en", root)
     missing_en_htp = [k for k in site_i18n.HOW_TO_PLAY_KEYS if k not in en or not en[k].strip()]
     if missing_en_htp:
         bad.append(f"site_en.arb: missing how-to-play keys {missing_en_htp}")
+    bad.extend(check_home_example_board(root))
     for fname in HOW_TO_PLAY_FILES:
         if not (root / HOW_TO_PLAY_DIR / "en" / fname).is_file():
             bad.append(f"{HOW_TO_PLAY_DIR}/en/{fname} is missing")
@@ -310,7 +390,12 @@ def gates(root: pathlib.Path = ROOT) -> list[str]:
             if not p.exists():
                 bad.append(f"{page_path(lang, page)} is missing; run scripts/build_i18n.py")
                 continue
-            if empty_regions(p.read_text(encoding="utf-8")) != empty_regions(render(lang, root, page)):
+            try:
+                rendered = render(lang, root, page)
+            except SystemExit as e:
+                bad.append(str(e))
+                continue
+            if empty_regions(p.read_text(encoding="utf-8")) != empty_regions(rendered):
                 bad.append(f"{page_path(lang, page)} is stale or hand-edited; run scripts/build_i18n.py")
     # pm-release 2026-11-20: the hold is a gate. A built language page the game has not shipped must be in
     # .assetsignore (never uploaded, a 404); a served one must not be.
@@ -535,14 +620,16 @@ def passed(state: dict, lang: str) -> bool:
 def _complete(text: str, en_keys: set[str]) -> bool:
     got = {k: v for k, v in json.loads(text).items() if not k.startswith("@")}
     got_keys = set(got)
-    present_opt = got_keys & site_i18n.OPTIONAL_KEYS
-    if present_opt:
-        if not (site_i18n.OPTIONAL_KEYS <= got_keys):
-            return False
-        if any(not isinstance(got[k], str) or not got[k].strip() for k in site_i18n.OPTIONAL_KEYS):
-            return False
-        return en_keys <= got_keys
-    return (en_keys - site_i18n.OPTIONAL_KEYS) <= got_keys
+    required = en_keys - site_i18n.OPTIONAL_KEYS
+    for group in site_i18n.OPTIONAL_GROUPS:
+        present = got_keys & group
+        if present:
+            if not ((group & en_keys) <= got_keys):
+                return False
+            if any(not isinstance(got[k], str) or not got[k].strip() for k in present):
+                return False
+            required |= (group & en_keys)
+    return required <= got_keys
 
 
 def plan(state: dict, root: pathlib.Path = ROOT) -> tuple[list[str], list[str]]:
