@@ -1,0 +1,20 @@
+# Sorting Geography
+
+> A geography quiz game for Android and iOS where you rank five countries on one real measure, backed by named primary sources.
+
+Sorting Geography is a free geography game for phones and tablets on Android and iOS, published by Empty Cup Media LLC. Each round gives five countries and one measure, such as coastline, population, or highest point. Players rank the five countries from highest to lowest, confirm their order, and see the real values and score on the same board.
+
+- Scope: 184 questions across 195 countries (dataset v096), in English.
+- Modes: Endless play across five difficulty levels (Beginner to Expert) and a Daily quiz (one shared puzzle per day for everyone, ad-free).
+- Price and access: Free on Android and iOS, works offline, no account or sign-in required. Endless play shows occasional non-personalised ads between puzzles; the Daily never shows ads.
+- Launch: 10 December 2026, 09:00 in Lisbon (09:00 UTC).
+
+## Pages
+
+- [Home](https://sortinggeography.com/): Overview, example puzzle, FAQ, and launch notification signup.
+- [How to play](https://sortinggeography.com/#how-to-play): Step-by-step illustrated guide to sorting, scoring, unlocking countries, difficulty levels, and the Daily puzzle.
+- [Support](https://sortinggeography.com/support/): Contact email (support@sortinggeography.com) and answers to common questions.
+- [Privacy](https://sortinggeography.com/privacy/): Plain-language details on on-device progress, non-personalised ads, anonymous usage statistics, and zero website trackers.
+- [Press kit](https://sortinggeography.com/press/): Fact sheet, game description, data methodology, app icon, and press contact.
+- [Data sources](https://sortinggeography.com/credits.html): Full attribution and links for all 184 measures (World Bank, United Nations, FAO, Natural Earth, CIA World Factbook archive, and more).
+- [Terms](https://sortinggeography.com/terms/): Plain-language rules for playing Sorting Geography.

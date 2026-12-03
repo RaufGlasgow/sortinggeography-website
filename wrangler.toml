@@ -24,6 +24,7 @@ custom_domain = true
 [assets]
 directory = "./"
 binding = "ASSETS"
+not_found_handling = "404-page"
 # Story 18.8: the worker must see page requests to stamp the launch state
 # (src/pages.js). Without this, a request that matches a file is answered by the
 # asset layer directly and the worker never runs, so the countdown would never

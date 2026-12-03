@@ -28,6 +28,7 @@
 // worker sees page requests at all (otherwise static assets bypass it).
 
 import { serveAsset } from './pages.js';
+import { launchState } from './launch.js';
 // Mail (welcome, backlog) lives in src/mail.js: workerd treats every named
 // export of this main module as an entrypoint, so this file exports only the
 // handler (scripts/test_served.mjs caught a constant export breaking start-up).
@@ -86,6 +87,14 @@ async function route(request, env, ctx) {
     // point at the .html name and must keep working.
     if (url.pathname === '/privacy.html') {
       return Response.redirect(`${url.origin}/privacy/`, 301);
+    }
+
+    // Markdown negotiation for AI agents: serve text/markdown when Accept
+    // explicitly prefers text/markdown over text/html on the core pages.
+    if ((request.method === 'GET' || request.method === 'HEAD') &&
+        MARKDOWN_PATHS.has(url.pathname) &&
+        prefersMarkdown(request.headers.get('Accept') || '')) {
+      return serveMarkdown(request, env, Date.now());
     }
 
     return serveAsset(request, env, Date.now());
@@ -277,4 +286,164 @@ function escapeCSV(value) {
 
 function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+// ---- Markdown negotiation for agents ---------------------------------------
+const MARKDOWN_PATHS = new Set(['/', '/support/', '/press/', '/privacy/', '/terms/']);
+
+function parseAcceptQ(accept, targetType, targetSub) {
+  let bestSpec = -1;
+  let bestQ = 0;
+  let explicit = false;
+  for (const raw of accept.split(',')) {
+    const parts = raw.trim().split(';').map((s) => s.trim()).filter(Boolean);
+    if (!parts.length) continue;
+    const [type, sub] = parts[0].toLowerCase().split('/');
+    if (!type || !sub) continue;
+    let spec = -1;
+    if (type === targetType && sub === targetSub) spec = 2;
+    else if (type === targetType && sub === '*') spec = 1;
+    else if (type === '*' && sub === '*') spec = 0;
+    else continue;
+    let q = 1;
+    for (const p of parts.slice(1)) {
+      const m = /^q\s*=\s*([0-9.]+)$/i.exec(p);
+      if (m) {
+        const n = Number(m[1]);
+        if (!Number.isNaN(n)) q = Math.max(0, Math.min(1, n));
+      }
+    }
+    if (spec === 2) explicit = true;
+    if (spec > bestSpec || (spec === bestSpec && q > bestQ)) {
+      bestSpec = spec;
+      bestQ = q;
+    }
+  }
+  return { q: bestSpec >= 0 ? bestQ : 0, explicit };
+}
+
+function prefersMarkdown(accept) {
+  if (!accept) return false;
+  const md = parseAcceptQ(accept, 'text', 'markdown');
+  if (!md.explicit || md.q <= 0) return false;
+  const html = parseAcceptQ(accept, 'text', 'html');
+  return md.q > html.q;
+}
+
+function decodeEntities(text) {
+  const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '\u2014', ndash: '\u2013', minus: '-' };
+  return text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|([a-z]+));/gi, (m, hex, dec, name) => {
+    if (hex) return String.fromCodePoint(parseInt(hex, 16));
+    if (dec) return String.fromCodePoint(parseInt(dec, 10));
+    return named[name.toLowerCase()] ?? m;
+  });
+}
+
+function inlineToMarkdown(fragment, pageUrl) {
+  let s = fragment;
+  s = s.replace(/<a\b[^>]*\bhref\s*=\s*"([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (_m, href, inner) => {
+    const label = decodeEntities(inner.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+    if (!label) return '';
+    const cleanHref = decodeEntities(href).trim();
+    let dest = cleanHref;
+    if (cleanHref && !/^(?:mailto:|#|https?:\/\/)/i.test(cleanHref)) {
+      try { dest = new URL(cleanHref, pageUrl).href; } catch { dest = cleanHref; }
+    }
+    return `[${label}](${dest})`;
+  });
+  s = s.replace(/<(?:strong|b)\b[^>]*>([\s\S]*?)<\/(?:strong|b)>/gi, (_m, inner) => `**${inlineToMarkdown(inner, pageUrl).trim()}**`);
+  s = s.replace(/<(?:em|i)\b[^>]*>([\s\S]*?)<\/(?:em|i)>/gi, (_m, inner) => `*${inlineToMarkdown(inner, pageUrl).trim()}*`);
+  s = s.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_m, inner) => `\`${decodeEntities(inner.replace(/<[^>]+>/g, '')).trim()}\``);
+  s = s.replace(/<[^>]+>/g, ' ');
+  return decodeEntities(s).replace(/[ \t\r\n]+/g, ' ').trim();
+}
+
+function tableToMarkdown(tableHtml, pageUrl) {
+  const rows = [];
+  for (const trMatch of tableHtml.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const cells = [];
+    for (const cellMatch of trMatch[1].matchAll(/<(?:th|td)\b[^>]*>([\s\S]*?)<\/(?:th|td)>/gi)) {
+      cells.push(inlineToMarkdown(cellMatch[1], pageUrl).replace(/\|/g, '\\|'));
+    }
+    if (cells.length) rows.push(cells);
+  }
+  if (!rows.length) return '';
+  const width = Math.max(...rows.map((r) => r.length));
+  const pad = (r) => Array.from({ length: width }, (_, i) => r[i] || '');
+  const hasThead = /<thead\b/i.test(tableHtml);
+  const out = [];
+  if (hasThead) {
+    out.push(`| ${pad(rows[0]).join(' | ')} |`);
+    out.push(`| ${Array(width).fill('---').join(' | ')} |`);
+    for (const r of rows.slice(1)) out.push(`| ${pad(r).join(' | ')} |`);
+  } else {
+    out.push('| Field | Value |');
+    out.push('| --- | --- |');
+    for (const r of rows) out.push(`| ${pad(r).join(' | ')} |`);
+  }
+  return `\n\n${out.join('\n')}\n\n`;
+}
+
+function htmlToMarkdown(html, pageUrl) {
+  const mainMatch = /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(html);
+  let body = mainMatch ? mainMatch[1] : html;
+  body = body.replace(/<!--[\s\S]*?-->/g, '');
+  body = body.replace(/<(?:script|style|svg|form)\b[^>]*>[\s\S]*?<\/(?:script|style|svg|form)>/gi, '');
+  body = body.replace(/<table\b[^>]*>[\s\S]*?<\/table>/gi, (m) => tableToMarkdown(m, pageUrl));
+  body = body.replace(/<h([1-3])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_m, lvl, inner) => {
+    const text = inlineToMarkdown(inner, pageUrl);
+    return text ? `\n\n${'#'.repeat(Number(lvl))} ${text}\n\n` : '';
+  });
+  body = body.replace(/<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/gi, (_m, inner) => {
+    const text = inlineToMarkdown(inner, pageUrl);
+    return text ? `\n\n**${text}**\n\n` : '';
+  });
+  body = body.replace(/<ol\b[^>]*class="[^"]*\ba-htp\b[^"]*"[^>]*>([\s\S]*?)<\/ol>/gi, (_m, inner) => inner);
+  body = body.replace(/<(ul|ol)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_m, tag, inner) => {
+    let idx = 0;
+    const items = [];
+    for (const li of inner.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)) {
+      idx += 1;
+      const text = inlineToMarkdown(li[1], pageUrl);
+      if (text) items.push(tag.toLowerCase() === 'ol' ? `${idx}. ${text}` : `- ${text}`);
+    }
+    return items.length ? `\n\n${items.join('\n')}\n\n` : '';
+  });
+  body = body.replace(/<p\b[^>]*>([\s\S]*?)<\/p>/gi, (_m, inner) => {
+    const text = inlineToMarkdown(inner, pageUrl);
+    return text ? `\n\n${text}\n\n` : '';
+  });
+  body = body.replace(/<[^>]+>/g, '');
+  body = decodeEntities(body);
+  const lines = body.split('\n').map((l) => l.replace(/[ \t]+/g, ' ').trim());
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+async function serveMarkdown(request, env, nowMs) {
+  const htmlReq = new Request(request.url, { method: 'GET', headers: { Accept: 'text/html' } });
+  let res = await serveAsset(htmlReq, env, nowMs);
+  if (!res.ok || !(res.headers.get('Content-Type') || '').includes('text/html')) {
+    return res;
+  }
+  const hideClass = launchState(nowMs) === 'out' ? '.only-pre' : '.only-post';
+  if (typeof globalThis.HTMLRewriter === 'function') {
+    res = new globalThis.HTMLRewriter()
+      .on(`${hideClass}, form, script, style, svg, .countdown, .a-st-n, .tag, a.btn, img`, {
+        element(el) {
+          el.remove();
+        },
+      })
+      .transform(res);
+  }
+  const html = await res.text();
+  const canonicalUrl = `https://sortinggeography.com${new URL(request.url).pathname}`;
+  const md = htmlToMarkdown(html, canonicalUrl);
+  return new Response(request.method === 'HEAD' ? null : md, {
+    status: res.status,
+    headers: {
+      'Content-Type': 'text/markdown; charset=utf-8',
+      Vary: 'Accept',
+      'Cache-Control': 'no-cache',
+    },
+  });
 }
