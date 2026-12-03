@@ -23,7 +23,10 @@ JavaScript off; countdown.js flips an open page live.
      and JSON-LD, so a hand-typed date can never drift from the constant;
   3. a store link is still missing within STORE_LINK_DEADLINE_DAYS of the
      moment (a missing link shows that store's badge as "Coming soon", which is
-     only true if that store really is late).
+     only true if that store really is late);
+  4. a store listing link appears outside an .only-post container (or inside
+     .only-pre), or style.css no longer hides .only-post before launch, so a
+     visitor in the "pre" state could click through to a 404 store listing.
 
 Copy is Sally's (ux/website/refresh-2026-11-19/_build.py, 217ef0b6): the date
 sentence, the time line, "Out now on Android and iOS.", the chip wording.
@@ -33,6 +36,7 @@ first, badges Google Play then App Store at the same height.
 from __future__ import annotations
 
 import html
+from html.parser import HTMLParser
 import pathlib
 import re
 import sys
@@ -53,7 +57,8 @@ LAUNCH_JS = ROOT / "src" / "launch.js"
 STORES = [
     ("google", "Google Play",
      "https://play.google.com/store/apps/details?id=com.emptycupmedia.sorting_geography"),
-    ("apple", "App Store", None),
+    ("apple", "App Store",
+     "https://apps.apple.com/app/id6841887632"),
 ]
 STORE_LINK_DEADLINE_DAYS = 7
 
@@ -263,7 +268,95 @@ def same_day_claims(text: str) -> list[str]:
     return [what for what, pat in SAME_DAY if pat.search(plain)]
 
 
-def check(root: pathlib.Path = ROOT, now_ms: int | None = None) -> list[str]:
+VOID_TAGS = frozenset({
+    "area", "base", "br", "col", "embed", "hr", "img", "input",
+    "link", "meta", "param", "source", "track", "wbr",
+})
+STORE_LISTING_URL = re.compile(
+    r"^https?://(?:play\.google\.com/store/apps(?:/|$)|(?:apps|itunes)\.apple\.com/)",
+    re.I,
+)
+
+
+def _is_store_url(href: str, stores=STORES) -> bool:
+    u = href.strip()
+    if STORE_LISTING_URL.match(u):
+        return True
+    return any(url and u == url for _k, _n, url in stores)
+
+
+class _PreStoreLinkParser(HTMLParser):
+    """Find <a href> links to store listings that are visible in the "pre" state."""
+
+    def __init__(self, stores) -> None:
+        super().__init__(convert_charrefs=True)
+        self._stores = stores
+        self._stack: list[tuple[str, frozenset[str]]] = []
+        self.bad: list[str] = []
+
+    def _check_anchor(self, attrs: list[tuple[str, str | None]]) -> frozenset[str]:
+        attr_map = {k.lower(): (v or "") for k, v in attrs}
+        classes = frozenset(attr_map.get("class", "").split())
+        href = attr_map.get("href", "").strip()
+        if href and _is_store_url(href, self._stores):
+            all_classes = [cls for _t, cls in self._stack] + [classes]
+            in_post = any("only-post" in cls for cls in all_classes)
+            in_pre = any("only-pre" in cls for cls in all_classes)
+            if in_pre or not in_post:
+                self.bad.append(href)
+        return classes
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag_l = tag.lower()
+        if tag_l == "a":
+            classes = self._check_anchor(attrs)
+        else:
+            cls_tokens: set[str] = set()
+            for k, v in attrs:
+                if k.lower() == "class" and v:
+                    cls_tokens.update(v.split())
+            classes = frozenset(cls_tokens)
+        if tag_l not in VOID_TAGS:
+            self._stack.append((tag_l, classes))
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() == "a":
+            self._check_anchor(attrs)
+
+    def handle_endtag(self, tag: str) -> None:
+        tag_l = tag.lower()
+        for i in range(len(self._stack) - 1, -1, -1):
+            if self._stack[i][0] == tag_l:
+                del self._stack[i:]
+                break
+
+
+def pre_state_store_links(text: str, stores=STORES) -> list[str]:
+    """Return store listing URLs linked outside .only-post (or inside .only-pre)."""
+    parser = _PreStoreLinkParser(stores)
+    parser.feed(text)
+    parser.close()
+    return parser.bad
+
+
+def pre_state_css(root: pathlib.Path = ROOT) -> list[str]:
+    """Verify style.css hides .only-post in the pre-launch state."""
+    css_path = root / "style.css"
+    try:
+        css = css_path.read_text(encoding="utf-8")
+    except OSError:
+        return ["style.css is missing"]
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    if not re.search(
+        r'html:not\(\[data-launch="out"\]\)\s+\.only-post\s*\{[^}]*\bdisplay\s*:\s*none\s*!important\b',
+        css,
+    ):
+        return ["style.css: missing `html:not([data-launch=\"out\"]) .only-post { display: none !important; }` rule; store links would show before launch"]
+    return []
+
+
+def check(root: pathlib.Path = ROOT, now_ms: int | None = None, stores=None) -> list[str]:
+    stores = STORES if stores is None else stores
     ms = release_ms(root)
     bad: list[str] = []
     seen: set[str] = set()
@@ -271,10 +364,12 @@ def check(root: pathlib.Path = ROOT, now_ms: int | None = None) -> list[str]:
         rel = p.relative_to(root)
         text = p.read_text(encoding="utf-8")
         rp = "../" * (len(rel.parts) - 1)
-        gen = regions(ms, lang=site_i18n.page_lang(text), root=root, root_prefix=rp)   # 18.4: each page in its language
+        gen = regions(ms, stores=stores, lang=site_i18n.page_lang(text), root=root, root_prefix=rp)   # 18.4: each page in its language
         if render(text, gen, str(rel)) != text:
             bad.append(f"{rel}: a launch region is stale or hand-edited; run scripts/build_launch.py")
         seen.update(m.group(2) for m in REGION.finditer(text))
+        for href in pre_state_store_links(text, stores):
+            bad.append(f"{rel}: store link visible in pre-launch state (must stay inside .only-post): {href}")
         # Meta tags, JSON-LD and attributes are scanned too: only comments and
         # generated regions are exempt.
         # The whole text, not line by line: prose wraps, and "Out" at the end
@@ -285,11 +380,13 @@ def check(root: pathlib.Path = ROOT, now_ms: int | None = None) -> list[str]:
                 i = rest.count("\n", 0, m.start()) + 1
                 snippet = " ".join(rest[max(0, m.start() - 40):m.end() + 40].split())
                 bad.append(f"{rel}:{i}: {what} outside a generated region: ...{snippet}...")
-    for state, lang in [(st, lg) for st in ([(k, n, None) for k, n, _ in STORES], STORES)
+    for state, lang in [(st, lg) for st in ([(k, n, None) for k, n, _ in stores], stores)
                         for lg in ["en", *site_i18n.published(root)]]:
         for name, frag in regions(ms, state, lang, root).items():
             for what in same_day_claims(frag):
                 bad.append(f"launch region {name}: {what} (no same-day promise)")
+            for href in pre_state_store_links(frag, state):
+                bad.append(f"launch region {name}: store link visible in pre-launch state (must stay inside .only-post): {href}")
     for p in served_pages(root):
         for what in same_day_claims(p.read_text(encoding="utf-8")):
             bad.append(f"{p.relative_to(root)}: {what} (no same-day promise)")
@@ -298,8 +395,9 @@ def check(root: pathlib.Path = ROOT, now_ms: int | None = None) -> list[str]:
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
     bad += worker_wiring(root)
     bad += ci_schedule(root)
+    bad += pre_state_css(root)
     if now_ms >= ms - STORE_LINK_DEADLINE_DAYS * DAY_MS:
-        for _key, name, url in STORES:
+        for _key, name, url in stores:
             if not url:
                 bad.append(f"{name}: no store link, {STORE_LINK_DEADLINE_DAYS} days or less before "
                            "the release; its badge would say 'Coming soon' at launch")
@@ -353,16 +451,18 @@ def ci_schedule(root: pathlib.Path = ROOT) -> list[str]:
     return []
 
 
-def build(root: pathlib.Path = ROOT) -> None:
+def build(root: pathlib.Path = ROOT, stores=None, quiet: bool = False) -> None:
+    stores = STORES if stores is None else stores
     ms = release_ms(root)
     for p in served_pages(root):
         text = p.read_text(encoding="utf-8")
         rel = p.relative_to(root)
         rp = "../" * (len(rel.parts) - 1)
-        new = render(text, regions(ms, lang=site_i18n.page_lang(text), root=root, root_prefix=rp), str(rel))
+        new = render(text, regions(ms, stores=stores, lang=site_i18n.page_lang(text), root=root, root_prefix=rp), str(rel))
         if new != text:
             p.write_text(new, encoding="utf-8")
-            print(f"wrote {p.relative_to(root)}")
+            if not quiet:
+                print(f"wrote {p.relative_to(root)}")
 
 
 if __name__ == "__main__":

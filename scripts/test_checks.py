@@ -142,12 +142,17 @@ def edit(root: pathlib.Path, rel: str, old: str, new: str) -> None:
     write_safe(p, text.replace(old, new, 1))
 
 
-def launch_case(name: str, expect_red: bool, mutate=None, now_ms: int = EARLY) -> None:
-    root = copy_site()
+def launch_case(name: str, expect_red: bool, mutate=None, now_ms: int = EARLY, stores=None,
+                copy_countries: str | None = None, match: str | None = None) -> None:
+    cc = ("skip" if stores is not None else "symlink") if copy_countries is None else copy_countries
+    root = copy_site(copy_countries=cc)
     try:
+        if stores is not None:
+            build_launch.build(root, stores=stores, quiet=True)
         if mutate:
             mutate(root)
-        red = bool(build_launch.check(root, now_ms=now_ms))
+        bad = build_launch.check(root, now_ms=now_ms, stores=stores)
+        red = any(match in b for b in bad) if match else bool(bad)
     finally:
         shutil.rmtree(root)
     ok = red == expect_red
@@ -179,6 +184,9 @@ def add_para(text: str, page: str = "privacy/index.html", anchor: str = PRIV_H1)
 
 
 # ---- the launch guard -------------------------------------------------------
+BOTH_LINKED = list(build_launch.STORES)
+ONE_UNLINKED = [build_launch.STORES[0], ("apple", "App Store", None)]
+
 launch_case("the site as committed", False)
 launch_case("hand-typed date in a paragraph", True, add_para("Out on 10 December 2026."))
 launch_case("hand-typed 'December 10th'", True, add_para("Arrives December 10th."))
@@ -192,15 +200,24 @@ launch_case("'coming soon' wrapped across two lines", True, add_para("The game i
 launch_case("'In development' tag put back", True, lambda r: edit(
     r, "index.html", HERO, '<span class="tag">In development</span>\n  ' + HERO))
 launch_case("a generated region edited by hand", True, lambda r: edit(
-    r, "index.html", '<p class="launch-date">Out now.</p>', '<p class="launch-date">Out now!</p>'))
+    r, "index.html", '<p class="launch-date">Out now on Android and iOS.</p>',
+    '<p class="launch-date">Out now on Android and iOS!</p>'),
+    stores=BOTH_LINKED, match="stale or hand-edited")
 launch_case("the constant moved, pages not rebuilt", True, lambda r: edit(
     r, "src/launch.js", f"RELEASE_UTC_MS = {RELEASE};",
     f"RELEASE_UTC_MS = {RELEASE + build_launch.DAY_MS};"))
 launch_case("the countdown region removed from the home page", True, lambda r: edit(
     r, "index.html", "<!-- launch:hero-countdown -->", "<!-- gone -->"))
+launch_case("store link missing a month before release stays green", False,
+            now_ms=EARLY, stores=ONE_UNLINKED)
 launch_case("store link missing 6 days before release", True,
-            now_ms=RELEASE - 6 * build_launch.DAY_MS)
-launch_case("store link missing at the moment itself", True, now_ms=RELEASE)
+            now_ms=RELEASE - 6 * build_launch.DAY_MS, stores=ONE_UNLINKED, match="no store link")
+launch_case("store link missing at the moment itself", True,
+            now_ms=RELEASE, stores=ONE_UNLINKED, match="no store link")
+launch_case("both store links set 6 days before release", False,
+            now_ms=RELEASE - 6 * build_launch.DAY_MS, stores=BOTH_LINKED)
+launch_case("both store links set at the moment itself", False,
+            now_ms=RELEASE, stores=BOTH_LINKED)
 launch_case("look-alike: '10 decimals' is not the date", False, add_para("Shown to 10 decimals."))
 launch_case("look-alike: a date in a comment", False, lambda r: edit(
     r, "privacy/index.html", PRIV_H1, PRIV_H1 + "\n  <!-- out now on 10 December -->"))
@@ -303,7 +320,111 @@ out_case("both links: 'Out now on Android and iOS'", [G, A], True)
 out_case("App Store link missing: just 'Out now'", [G, ("apple", "App Store", None)], False)
 out_case("Google Play link missing: just 'Out now'", [("google", "Google Play", None), A], False)
 launch_case("out sentence hand-edited to name both stores", True, lambda r: edit(
-    r, "index.html", '<p class="launch-date">Out now.</p>', '<p class="launch-date">Out now on Android and iOS.</p>'))
+    r, "index.html", '<p class="launch-date">Out now.</p>', '<p class="launch-date">Out now on Android and iOS.</p>'),
+    stores=ONE_UNLINKED, match="stale or hand-edited")
+
+# Pre-launch state: store badges must never link to 404 store URLs before launch.
+PRE_SIGNUP = '<div class="only-pre a-signup-wrap">'
+launch_case(
+    "pre-state page whose store badge links to a store URL -> red",
+    True,
+    lambda r: edit(
+        r, "index.html", PRE_SIGNUP,
+        PRE_SIGNUP + '\n          <div class="badges">'
+        '<a class="badge" href="https://play.google.com/store/apps/details?id=com.emptycupmedia.sorting_geography">'
+        '<span class="badge-art badge-google"><img src="images/google-play-badge.png" alt="Get it on Google Play"></span></a>'
+        '<a class="badge" href="https://apps.apple.com/app/id6841887632">'
+        '<span class="badge-art badge-apple"><img src="images/app-store-badge.svg" alt="Download on the App Store"></span></a></div>',
+    ),
+    copy_countries="skip",
+    match="store link visible in pre-launch state",
+)
+launch_case(
+    "pre-state page with App Store link outside .only-post -> red",
+    True,
+    lambda r: edit(
+        r, "index.html", HERO,
+        HERO + '\n        <a class="badge" href="https://apps.apple.com/app/id6841887632">App Store</a>',
+    ),
+    copy_countries="skip",
+    match="store link visible in pre-launch state",
+)
+launch_case(
+    "style.css drops rule hiding .only-post before launch -> red",
+    True,
+    lambda r: edit(
+        r, "style.css",
+        'html:not([data-launch="out"]) .only-post { display: none !important; }',
+        '/* removed */',
+    ),
+    copy_countries="skip",
+    match="style.css: missing",
+)
+launch_case(
+    "look-alike: pre-state badge linked to #notify (on-page signup) -> green",
+    False,
+    lambda r: edit(
+        r, "index.html", PRE_SIGNUP,
+        PRE_SIGNUP + '\n          <div class="badges"><a class="badge" href="#notify">Notify</a></div>',
+    ),
+    copy_countries="skip",
+)
+launch_case(
+    "look-alike: store URL in HTML comment outside .only-post -> green",
+    False,
+    lambda r: edit(
+        r, "index.html", HERO,
+        HERO + '\n        <!-- <a href="https://apps.apple.com/app/id6841887632">x</a> -->',
+    ),
+    copy_countries="skip",
+)
+
+
+def pre_store_generator_case():
+    real = build_launch.regions
+
+    def patched(ms, stores=build_launch.STORES, *a, **kw):
+        out = real(ms, stores, *a, **kw)
+        out["hero-countdown"] = out["hero-countdown"].replace(
+            '<div class="only-pre">',
+            '<div class="only-pre"><a class="badge" href="https://apps.apple.com/app/id6841887632">App Store</a>',
+            1,
+        )
+        return out
+
+    build_launch.regions = patched
+    root = copy_site(copy_countries="skip")
+    try:
+        red = any("store link visible in pre-launch state" in b for b in build_launch.check(root, now_ms=EARLY))
+    finally:
+        build_launch.regions = real
+        shutil.rmtree(root)
+    print(f"{'ok  ' if red else 'FAIL'} launch   {'red  ' if red else 'green'} generator puts a linked store badge in .only-pre -> red")
+    if not red:
+        failures.append("launch: generator puts a linked store badge in .only-pre -> red")
+
+
+def real_badges_invariants_case():
+    en = (ROOT / "index.html").read_text(encoding="utf-8")
+    g_url = "https://play.google.com/store/apps/details?id=com.emptycupmedia.sorting_geography"
+    a_url = "https://apps.apple.com/app/id6841887632"
+    post = en.split('<!-- launch:hero-countdown -->')[1].split('<!-- /launch:hero-countdown -->')[0].split('class="only-post"')[1]
+    ok = (
+        not build_launch.pre_state_store_links(en)
+        and g_url in post
+        and a_url in post
+        and post.index(g_url) < post.index(a_url)
+        and "badge-late" not in post
+        and "badge-google" in post
+        and "badge-apple" in post
+    )
+    print(f"{'ok  ' if ok else 'FAIL'} launch   {'green' if ok else 'red  '} real index.html: no pre-state store links; out state links Google Play then App Store")
+    if not ok:
+        failures.append("launch: real index.html badge invariants")
+
+
+pre_store_generator_case()
+real_badges_invariants_case()
 
 
 # F3: the pages describe main as it is.
