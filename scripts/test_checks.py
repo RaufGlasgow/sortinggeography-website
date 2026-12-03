@@ -4455,16 +4455,24 @@ def _check_home_example_board() -> None:
     assert pub_langs, "expected at least one published non-English language"
     sample_lang = pub_langs[0]
     sample_page = build_i18n.page_path(sample_lang, "index")
+    sample_label = "Beispiel aus dem Spiel"
 
     def translated_lang_missing_label():
         root = copy_site()
         try:
             p = root / site_i18n.I18N / site_i18n.arb_name(sample_lang)
             data = json.loads(p.read_text(encoding="utf-8"))
-            data[site_i18n.EXAMPLE_LABEL_KEY] = "Beispiel aus dem Spiel"
+            data[site_i18n.EXAMPLE_LABEL_KEY] = sample_label
             p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             site_i18n._load.cache_clear()
-            return build_i18n.check_home_example_board(root)
+            (root / sample_page).write_text(
+                build_i18n.render(sample_lang, root, "index"),
+                encoding="utf-8",
+            )
+            edit(root, sample_page, f'<span class="a-board-label">{sample_label}</span> ', "")
+            bad = build_i18n.check_home_example_board(root)
+            expected = f"{sample_page}: example board <figcaption> must carry label {sample_label!r}"
+            return [m for m in bad if m == expected]
         finally:
             site_i18n._load.cache_clear()
             shutil.rmtree(root)
@@ -4480,7 +4488,7 @@ def _check_home_example_board() -> None:
         try:
             p = root / site_i18n.I18N / site_i18n.arb_name(sample_lang)
             data = json.loads(p.read_text(encoding="utf-8"))
-            data[site_i18n.EXAMPLE_LABEL_KEY] = "Beispiel aus dem Spiel"
+            data[site_i18n.EXAMPLE_LABEL_KEY] = sample_label
             p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             site_i18n._load.cache_clear()
             (root / sample_page).write_text(
@@ -4501,20 +4509,65 @@ def _check_home_example_board() -> None:
     def non_en_leaked_label():
         root = copy_site()
         try:
+            p = root / site_i18n.I18N / site_i18n.arb_name(sample_lang)
+            data = json.loads(p.read_text(encoding="utf-8"))
+            data.pop(site_i18n.EXAMPLE_LABEL_KEY, None)
+            data.pop("@" + site_i18n.EXAMPLE_LABEL_KEY, None)
+            p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            site_i18n._load.cache_clear()
+            (root / sample_page).write_text(
+                build_i18n.render(sample_lang, root, "index"),
+                encoding="utf-8",
+            )
             edit(
                 root,
                 sample_page,
                 '<figcaption><span class="a-bq">',
                 '<figcaption><span class="a-board-label">Example from the game</span> <span class="a-bq">',
             )
-            return build_i18n.check_home_example_board(root)
+            bad = build_i18n.check_home_example_board(root)
+            omit_msg = f"{sample_page}: must omit .a-board-label while {site_i18n.EXAMPLE_LABEL_KEY} is untranslated"
+            leak_msg = f"{sample_page}: English {site_i18n.EXAMPLE_LABEL_KEY} ('Example from the game') leaked onto {sample_lang} page"
+            return bad if (omit_msg in bad and leak_msg in bad) else []
         finally:
+            site_i18n._load.cache_clear()
             shutil.rmtree(root)
 
     _run(
         f"untranslated {sample_lang} page carrying English label -> red",
         True,
         non_en_leaked_label,
+    )
+
+    def translated_lang_showing_english_label():
+        root = copy_site()
+        try:
+            p = root / site_i18n.I18N / site_i18n.arb_name(sample_lang)
+            data = json.loads(p.read_text(encoding="utf-8"))
+            data[site_i18n.EXAMPLE_LABEL_KEY] = sample_label
+            p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            site_i18n._load.cache_clear()
+            (root / sample_page).write_text(
+                build_i18n.render(sample_lang, root, "index"),
+                encoding="utf-8",
+            )
+            edit(
+                root,
+                sample_page,
+                f'<span class="a-board-label">{sample_label}</span>',
+                '<span class="a-board-label">Example from the game</span>',
+            )
+            bad = build_i18n.check_home_example_board(root)
+            expected = f"{sample_page}: example board <figcaption> must carry label {sample_label!r}"
+            return [m for m in bad if m == expected]
+        finally:
+            site_i18n._load.cache_clear()
+            shutil.rmtree(root)
+
+    _run(
+        f"translated {sample_lang} page showing English label instead of its own -> red",
+        True,
+        translated_lang_showing_english_label,
     )
 
     def non_en_interactive_affordance():
