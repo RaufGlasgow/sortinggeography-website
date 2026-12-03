@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 import { RELEASE_UTC_MS, launchState } from '../src/launch.js';
-import { serveAsset, stampLaunch, isCountryFromApp, rewriteCountryHref } from '../src/pages.js';
+import { serveAsset, stampLaunch, isCountryFromApp, rewriteCountryHref, serveMarkdown } from '../src/pages.js';
 
 const BEFORE = RELEASE_UTC_MS - 1;
 const AT = RELEASE_UTC_MS;
@@ -24,15 +24,17 @@ test('launchState: pre before, out at and after', () => {
   assert.equal(launchState(AFTER), 'out');
 });
 
-// A fake HTMLRewriter that records what the worker would set on <html>.
+// A fake HTMLRewriter that records handlers and what the worker sets on <html>.
 function fakeRewriter(sink) {
   return class {
+    constructor() { this.handlers = new Map(); }
     onDocument(handler) { sink.document = handler; return this; }
-    on(selector, handler) { this.selector = selector; this.handler = handler; return this; }
+    on(selector, handler) { this.handlers.set(selector, handler); return this; }
     transform(response) {
-      assert.equal(this.selector, 'html');
+      sink.selectors = [...this.handlers.keys()];
+      assert.ok(this.handlers.has('html'), 'missing html handler');
       const attrs = {};
-      this.handler.element({ setAttribute: (k, v) => { attrs[k] = v; } });
+      this.handlers.get('html').element({ setAttribute: (k, v) => { attrs[k] = v; } });
       sink.attrs = attrs;
       return response;
     }
@@ -323,4 +325,210 @@ test('serveAsset without from=app (or on non-country pages) does not register .f
       delete globalThis.HTMLRewriter;
     }
   }
+});
+
+// ---- Pre-launch .only-post strip & post-launch store links on / ------------
+const VOID_TAGS = new Set([
+  'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
+  'link', 'meta', 'param', 'source', 'track', 'wbr',
+]);
+
+function stripByClass(html, className) {
+  const tagRe = /<(\/?)([a-z][a-z0-9]*)(\b[^>]*?)(\/?)>/gi;
+  let out = '';
+  let last = 0;
+  let skipTag = null;
+  let depth = 0;
+  for (const m of html.matchAll(tagRe)) {
+    const [full, closing, rawName, attrs, selfClose] = m;
+    const name = rawName.toLowerCase();
+    if (skipTag) {
+      if (!closing && name === skipTag && !selfClose && !VOID_TAGS.has(name)) {
+        depth += 1;
+      } else if (closing && name === skipTag) {
+        depth -= 1;
+        if (depth === 0) {
+          skipTag = null;
+          last = m.index + full.length;
+        }
+      }
+      continue;
+    }
+    if (!closing) {
+      const clsMatch = /\bclass\s*=\s*"([^"]*)"/i.exec(attrs);
+      const classes = clsMatch ? clsMatch[1].split(/\s+/) : [];
+      if (classes.includes(className)) {
+        out += html.slice(last, m.index);
+        if (selfClose || VOID_TAGS.has(name)) {
+          last = m.index + full.length;
+        } else {
+          skipTag = name;
+          depth = 1;
+        }
+      }
+    }
+  }
+  if (!skipTag) out += html.slice(last);
+  return out;
+}
+
+function realBodyRewriter() {
+  return class {
+    constructor() {
+      this.docHandlers = [];
+      this.elHandlers = [];
+    }
+    onDocument(h) { this.docHandlers.push(h); return this; }
+    on(selector, h) { this.elHandlers.push([selector, h]); return this; }
+    transform(response) {
+      const { docHandlers, elHandlers } = this;
+      const bodyPromise = response.text().then((text) => {
+        let out = text;
+        for (const dh of docHandlers) {
+          if (typeof dh.comments === 'function') {
+            let removed = false;
+            dh.comments({ remove: () => { removed = true; } });
+            if (removed) out = out.replace(/<!--[\s\S]*?-->/g, '');
+          }
+        }
+        for (const [selector, handler] of elHandlers) {
+          const parts = selector.split(',').map((s) => s.trim());
+          for (const sel of parts) {
+            if (sel === 'html') {
+              const added = [];
+              handler.element({ setAttribute: (k, v) => added.push(`${k}="${v}"`) });
+              if (added.length) out = out.replace(/<html\b([^>]*)>/i, `<html$1 ${added.join(' ')}>`);
+            } else if (sel === '.only-post' || sel === '.only-pre') {
+              let removed = false;
+              handler.element({ remove: () => { removed = true; } });
+              if (removed) out = stripByClass(out, sel.slice(1));
+            } else if (sel === 'img') {
+              out = out.replace(/<img\b([^>]*)>/gi, (full, attrs) => {
+                const altM = /\balt\s*=\s*"([^"]*)"/i.exec(attrs);
+                let action = null;
+                let replacement = '';
+                handler.element({
+                  getAttribute: (k) => (k === 'alt' && altM ? altM[1] : null),
+                  replace: (val) => { action = 'replace'; replacement = val; },
+                  remove: () => { action = 'remove'; },
+                });
+                if (action === 'replace') return replacement;
+                if (action === 'remove') return '';
+                return full;
+              });
+            }
+          }
+        }
+        return out;
+      });
+      const stream = new ReadableStream({
+        async start(controller) {
+          controller.enqueue(new TextEncoder().encode(await bodyPromise));
+          controller.close();
+        },
+      });
+      return new Response(stream, { status: response.status, statusText: response.statusText, headers: response.headers });
+    }
+  };
+}
+
+const HOME_HTML = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const GOOGLE_ID = 'com.emptycupmedia.sorting_geography';
+const APPLE_ID = 'id6841887632';
+
+test('pre-launch fetch of / removes .only-post and has no store ID in the body', async () => {
+  globalThis.HTMLRewriter = realBodyRewriter();
+  try {
+    const env = {
+      ASSETS: { fetch: async () => new Response(HOME_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }) },
+    };
+    const res = await serveAsset(new Request('https://sortinggeography.com/', { headers: { Accept: 'text/html' } }), env, BEFORE);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('Vary'), 'Accept');
+    const body = await res.text();
+    assert.match(body, /<html\b[^>]*\bdata-launch="pre"/i);
+    assert.equal(body.includes(GOOGLE_ID), false, 'Google Play package ID leaked before launch');
+    assert.equal(body.includes(APPLE_ID), false, 'App Store ID leaked before launch');
+    assert.equal(body.includes('only-post'), false, '.only-post element remained before launch');
+  } finally {
+    delete globalThis.HTMLRewriter;
+  }
+});
+
+test('post-launch fetch of / keeps both stores equally (Google Play then App Store)', async () => {
+  globalThis.HTMLRewriter = realBodyRewriter();
+  try {
+    const env = {
+      ASSETS: { fetch: async () => new Response(HOME_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }) },
+    };
+    const res = await serveAsset(new Request('https://sortinggeography.com/', { headers: { Accept: 'text/html' } }), env, AFTER);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('Vary'), 'Accept');
+    const body = await res.text();
+    assert.match(body, /<html\b[^>]*\bdata-launch="out"/i);
+    const gi = body.indexOf(GOOGLE_ID);
+    const ai = body.indexOf(APPLE_ID);
+    assert.ok(gi !== -1, 'Google Play link missing after launch');
+    assert.ok(ai !== -1, 'App Store link missing after launch');
+    assert.ok(gi < ai, 'Google Play must appear before App Store');
+  } finally {
+    delete globalThis.HTMLRewriter;
+  }
+});
+
+test('markdown for /: pre-launch has no store ID; post-launch preserves both store badge links via img alt text', async () => {
+  globalThis.HTMLRewriter = realBodyRewriter();
+  try {
+    const env = {
+      ASSETS: { fetch: async () => new Response(HOME_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }) },
+    };
+    const preRes = await serveMarkdown(
+      new Request('https://sortinggeography.com/', { headers: { Accept: 'text/markdown' } }),
+      env,
+      BEFORE,
+    );
+    assert.equal(preRes.status, 200);
+    assert.equal(preRes.headers.get('Vary'), 'Accept');
+    const preMd = await preRes.text();
+    assert.equal(preMd.includes(GOOGLE_ID), false, 'Google Play ID leaked in pre-launch markdown');
+    assert.equal(preMd.includes(APPLE_ID), false, 'App Store ID leaked in pre-launch markdown');
+
+    const postRes = await serveMarkdown(
+      new Request('https://sortinggeography.com/', { headers: { Accept: 'text/markdown' } }),
+      env,
+      AFTER,
+    );
+    assert.equal(postRes.status, 200);
+    const postMd = await postRes.text();
+    assert.ok(
+      postMd.includes('[Get it on Google Play](https://play.google.com/store/apps/details?id=com.emptycupmedia.sorting_geography)'),
+      `post-launch markdown missing Google Play badge link:\n${postMd.slice(0, 600)}`,
+    );
+    assert.ok(
+      postMd.includes('[Download on the App Store](https://apps.apple.com/app/id6841887632)'),
+      `post-launch markdown missing App Store badge link:\n${postMd.slice(0, 600)}`,
+    );
+  } finally {
+    delete globalThis.HTMLRewriter;
+  }
+});
+
+test('missing HTMLRewriter fails closed before launch on both HTML and markdown paths', async () => {
+  delete globalThis.HTMLRewriter;
+  const env = {
+    ASSETS: { fetch: async () => new Response(HOME_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }) },
+  };
+  await assert.rejects(
+    () => serveAsset(new Request('https://sortinggeography.com/', { headers: { Accept: 'text/html' } }), env, BEFORE),
+    /HTMLRewriter unavailable/,
+  );
+  const mdRes = await serveMarkdown(
+    new Request('https://sortinggeography.com/', { headers: { Accept: 'text/markdown' } }),
+    env,
+    BEFORE,
+  );
+  assert.equal(mdRes.status, 503);
+  const mdBody = await mdRes.text();
+  assert.equal(mdBody.includes(GOOGLE_ID), false);
+  assert.equal(mdBody.includes(APPLE_ID), false);
 });

@@ -73,12 +73,17 @@ test('a signup POST (the JSON answer) carries every header', async () => {
 });
 
 test('the headers are exactly the agreed values', () => {
-  assert.deepEqual(Object.keys(SECURITY_HEADERS).sort(), ['Content-Security-Policy', 'Content-Security-Policy-Report-Only',
-    'Referrer-Policy', 'Strict-Transport-Security', 'X-Content-Type-Options', 'X-Frame-Options']);
+  assert.deepEqual(Object.keys(SECURITY_HEADERS).sort(), [
+    'Content-Security-Policy', 'Content-Security-Policy-Report-Only',
+    'Cross-Origin-Opener-Policy', 'Permissions-Policy',
+    'Referrer-Policy', 'Strict-Transport-Security', 'X-Content-Type-Options', 'X-Frame-Options',
+  ]);
   assert.equal(SECURITY_HEADERS['Strict-Transport-Security'], 'max-age=31536000', 'no includeSubDomains yet');
   assert.equal(SECURITY_HEADERS['Referrer-Policy'], 'strict-origin-when-cross-origin');
   assert.equal(SECURITY_HEADERS['X-Content-Type-Options'], 'nosniff');
   assert.equal(SECURITY_HEADERS['X-Frame-Options'], 'SAMEORIGIN');
+  assert.equal(SECURITY_HEADERS['Permissions-Policy'], 'camera=(), microphone=(), geolocation=(), interest-cohort=()');
+  assert.equal(SECURITY_HEADERS['Cross-Origin-Opener-Policy'], 'same-origin');
   assert.equal(SECURITY_HEADERS['Content-Security-Policy'], "frame-ancestors 'self'", 'only frame-ancestors is enforced yet');
 });
 

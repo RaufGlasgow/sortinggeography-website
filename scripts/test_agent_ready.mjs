@@ -83,7 +83,51 @@ function stripComments(source) {
   }).join('');
 }
 
-const STAMPED = /^(<!doctype html>\s*<html\b[^>]*?) data-launch="(?:pre|out)" data-now="\d+"(>)/i;
+const VOID_TAGS = new Set([
+  'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
+  'link', 'meta', 'param', 'source', 'track', 'wbr',
+]);
+
+function stripOnlyPost(html) {
+  const tagRe = /<(\/?)([a-z][a-z0-9]*)(\b[^>]*?)(\/?)>/gi;
+  let out = '';
+  let last = 0;
+  let skipTag = null;
+  let depth = 0;
+  for (const m of html.matchAll(tagRe)) {
+    const [full, closing, rawName, attrs, selfClose] = m;
+    const name = rawName.toLowerCase();
+    if (skipTag) {
+      if (!closing && name === skipTag && !selfClose && !VOID_TAGS.has(name)) {
+        depth += 1;
+      } else if (closing && name === skipTag) {
+        depth -= 1;
+        if (depth === 0) {
+          skipTag = null;
+          last = m.index + full.length;
+        }
+      }
+      continue;
+    }
+    if (!closing) {
+      const clsMatch = /\bclass\s*=\s*"([^"]*)"/i.exec(attrs);
+      const classes = clsMatch ? clsMatch[1].split(/\s+/) : [];
+      if (classes.includes('only-post')) {
+        out += html.slice(last, m.index);
+        if (selfClose || VOID_TAGS.has(name)) {
+          last = m.index + full.length;
+        } else {
+          skipTag = name;
+          depth = 1;
+        }
+      }
+    }
+  }
+  if (!skipTag) out += html.slice(last);
+  return out;
+}
+
+const STAMPED = /^(<!doctype html>\s*<html\b[^>]*?) data-launch="(pre|out)" data-now="\d+"(>)/i;
 
 const MD_PAGES = [
   ['/', 'index.html', '# Put the world in order', 'How to play'],
@@ -113,7 +157,7 @@ for (const [path, file, heading, snippet] of MD_PAGES) {
     assert.equal(body.includes('<!--'), false, `${path}: HTML comment leaked into markdown`);
   });
 
-  test(`${path}: Accept: text/html stays byte-identical HTML`, async () => {
+  test(`${path}: Accept: text/html carries Vary: Accept and matches expected HTML`, async () => {
     const res = await fetch(base + path, {
       headers: { Accept: 'text/html' },
       redirect: 'manual',
@@ -121,10 +165,17 @@ for (const [path, file, heading, snippet] of MD_PAGES) {
     });
     assert.equal(res.status, 200, `${path}: HTTP ${res.status}`);
     assert.match(res.headers.get('Content-Type') || '', /text\/html/i);
+    assert.equal(res.headers.get('Vary'), 'Accept', `${path}: HTML response missing Vary: Accept`);
     const sent = await res.text();
-    const expected = stripComments(readFileSync(new URL(file, SITE), 'utf8'));
-    assert.match(sent, STAMPED, `${path}: <html> not stamped`);
-    assert.equal(sent.replace(STAMPED, '$1$2'), expected, `${path}: HTML changed for browser`);
+    let expected = stripComments(readFileSync(new URL(file, SITE), 'utf8'));
+    const m = STAMPED.exec(sent);
+    assert.ok(m, `${path}: <html> not stamped`);
+    if (m[2] === 'pre') {
+      expected = stripOnlyPost(expected);
+      assert.equal(sent.includes('id6841887632'), false, `${path}: App Store ID leaked before launch`);
+      assert.equal(sent.includes('com.emptycupmedia.sorting_geography'), false, `${path}: Google Play ID leaked before launch`);
+    }
+    assert.equal(sent.replace(STAMPED, '$1$3'), expected, `${path}: HTML changed for browser`);
   });
 }
 

@@ -11,7 +11,7 @@ Sorting Geography is a free geography game for phones and tablets on Android and
 
 ## Pages
 
-- [Home](https://sortinggeography.com/): Overview, example puzzle, FAQ, and launch notification signup.
+- [Home](https://sortinggeography.com/): Overview, example puzzle, and FAQ.
 - [How to play](https://sortinggeography.com/#how-to-play): Step-by-step illustrated guide to sorting, scoring, unlocking countries, difficulty levels, and the Daily puzzle.
 - [Support](https://sortinggeography.com/support/): Contact email (support@sortinggeography.com) and answers to common questions.
 - [Privacy](https://sortinggeography.com/privacy/): Plain-language details on on-device progress, non-personalised ads, anonymous usage statistics, and zero website trackers.

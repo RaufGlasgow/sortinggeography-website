@@ -272,21 +272,34 @@ VOID_TAGS = frozenset({
     "area", "base", "br", "col", "embed", "hr", "img", "input",
     "link", "meta", "param", "source", "track", "wbr",
 })
+STORE_IDS = (
+    "id6841887632",
+    "com.emptycupmedia.sorting_geography",
+)
+STORE_ID_RE = re.compile("|".join(re.escape(i) for i in STORE_IDS), re.I)
 STORE_LISTING_URL = re.compile(
-    r"^https?://(?:play\.google\.com/store/apps(?:/|$)|(?:apps|itunes)\.apple\.com/)",
+    r"(?:https?:)?//(?:play\.google\.com/store/apps(?:/|$|\?)|(?:apps|itunes)\.apple\.com/)"
+    r"|(?:itms-apps|market)://",
     re.I,
 )
 
 
-def _is_store_url(href: str, stores=STORES) -> bool:
-    u = href.strip()
-    if STORE_LISTING_URL.match(u):
-        return True
-    return any(url and u == url for _k, _n, url in stores)
+def _find_store_ref(text: str, stores=STORES) -> str | None:
+    m = STORE_ID_RE.search(text)
+    if m:
+        return m.group(0)
+    m = STORE_LISTING_URL.search(text)
+    if m:
+        return m.group(0)
+    low = text.lower()
+    for _k, _n, url in stores:
+        if url and url.lower() in low:
+            return url
+    return None
 
 
 class _PreStoreLinkParser(HTMLParser):
-    """Find <a href> links to store listings that are visible in the "pre" state."""
+    """Find store IDs or store listing URLs in any attribute, script, or text outside .only-post."""
 
     def __init__(self, stores) -> None:
         super().__init__(convert_charrefs=True)
@@ -294,34 +307,38 @@ class _PreStoreLinkParser(HTMLParser):
         self._stack: list[tuple[str, frozenset[str]]] = []
         self.bad: list[str] = []
 
-    def _check_anchor(self, attrs: list[tuple[str, str | None]]) -> frozenset[str]:
-        attr_map = {k.lower(): (v or "") for k, v in attrs}
-        classes = frozenset(attr_map.get("class", "").split())
-        href = attr_map.get("href", "").strip()
-        if href and _is_store_url(href, self._stores):
-            all_classes = [cls for _t, cls in self._stack] + [classes]
-            in_post = any("only-post" in cls for cls in all_classes)
-            in_pre = any("only-pre" in cls for cls in all_classes)
-            if in_pre or not in_post:
-                self.bad.append(href)
+    def _hidden_pre(self, extra_classes: frozenset[str] = frozenset()) -> bool:
+        all_classes = [cls for _t, cls in self._stack] + [extra_classes]
+        in_post = any("only-post" in cls for cls in all_classes)
+        in_pre = any("only-pre" in cls for cls in all_classes)
+        return in_post and not in_pre
+
+    def _scan_attrs(self, tag: str, attrs: list[tuple[str, str | None]]) -> frozenset[str]:
+        cls_tokens: set[str] = set()
+        for k, v in attrs:
+            if k.lower() == "class" and v:
+                cls_tokens.update(v.split())
+        classes = frozenset(cls_tokens)
+        if not self._hidden_pre(classes):
+            for k, v in attrs:
+                if v and _find_store_ref(v, self._stores):
+                    self.bad.append(f"{tag}[{k}]={v.strip()}")
         return classes
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         tag_l = tag.lower()
-        if tag_l == "a":
-            classes = self._check_anchor(attrs)
-        else:
-            cls_tokens: set[str] = set()
-            for k, v in attrs:
-                if k.lower() == "class" and v:
-                    cls_tokens.update(v.split())
-            classes = frozenset(cls_tokens)
+        classes = self._scan_attrs(tag_l, attrs)
         if tag_l not in VOID_TAGS:
             self._stack.append((tag_l, classes))
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag.lower() == "a":
-            self._check_anchor(attrs)
+        self._scan_attrs(tag.lower(), attrs)
+
+    def handle_data(self, data: str) -> None:
+        if data and not self._hidden_pre():
+            hit = _find_store_ref(data, self._stores)
+            if hit:
+                self.bad.append(hit)
 
     def handle_endtag(self, tag: str) -> None:
         tag_l = tag.lower()
@@ -332,7 +349,7 @@ class _PreStoreLinkParser(HTMLParser):
 
 
 def pre_state_store_links(text: str, stores=STORES) -> list[str]:
-    """Return store listing URLs linked outside .only-post (or inside .only-pre)."""
+    """Return store IDs or store URLs appearing outside .only-post (or inside .only-pre)."""
     parser = _PreStoreLinkParser(stores)
     parser.feed(text)
     parser.close()
@@ -358,6 +375,7 @@ def pre_state_css(root: pathlib.Path = ROOT) -> list[str]:
 def check(root: pathlib.Path = ROOT, now_ms: int | None = None, stores=None) -> list[str]:
     stores = STORES if stores is None else stores
     ms = release_ms(root)
+    now_ms = int(time.time() * 1000) if now_ms is None else now_ms
     bad: list[str] = []
     seen: set[str] = set()
     for p in served_pages(root):
@@ -368,8 +386,9 @@ def check(root: pathlib.Path = ROOT, now_ms: int | None = None, stores=None) -> 
         if render(text, gen, str(rel)) != text:
             bad.append(f"{rel}: a launch region is stale or hand-edited; run scripts/build_launch.py")
         seen.update(m.group(2) for m in REGION.finditer(text))
-        for href in pre_state_store_links(text, stores):
-            bad.append(f"{rel}: store link visible in pre-launch state (must stay inside .only-post): {href}")
+        if now_ms < ms:
+            for hit in pre_state_store_links(text, stores):
+                bad.append(f"{rel}: store link visible in pre-launch state (must stay inside .only-post): {hit}")
         # Meta tags, JSON-LD and attributes are scanned too: only comments and
         # generated regions are exempt.
         # The whole text, not line by line: prose wraps, and "Out" at the end
@@ -385,17 +404,17 @@ def check(root: pathlib.Path = ROOT, now_ms: int | None = None, stores=None) -> 
         for name, frag in regions(ms, state, lang, root).items():
             for what in same_day_claims(frag):
                 bad.append(f"launch region {name}: {what} (no same-day promise)")
-            for href in pre_state_store_links(frag, state):
-                bad.append(f"launch region {name}: store link visible in pre-launch state (must stay inside .only-post): {href}")
+            for hit in pre_state_store_links(frag, state):
+                bad.append(f"launch region {name}: store link visible in pre-launch state (must stay inside .only-post): {hit}")
     for p in served_pages(root):
         for what in same_day_claims(p.read_text(encoding="utf-8")):
             bad.append(f"{p.relative_to(root)}: {what} (no same-day promise)")
     if "hero-countdown" not in seen:
         bad.append("no page carries the hero-countdown region")
-    now_ms = int(time.time() * 1000) if now_ms is None else now_ms
     bad += worker_wiring(root)
     bad += ci_schedule(root)
-    bad += pre_state_css(root)
+    if now_ms < ms:
+        bad += pre_state_css(root)
     if now_ms >= ms - STORE_LINK_DEADLINE_DAYS * DAY_MS:
         for _key, name, url in stores:
             if not url:

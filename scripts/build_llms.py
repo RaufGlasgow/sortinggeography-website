@@ -11,6 +11,7 @@ links to the site's main pages.
 from __future__ import annotations
 
 import pathlib
+import re
 import sys
 from zoneinfo import ZoneInfo
 
@@ -22,6 +23,13 @@ import build_launch  # noqa: E402
 
 SITE = "https://sortinggeography.com"
 PUBLISHER = "Empty Cup Media LLC"
+LAUNCH_DEPENDENT_PHRASES = (
+    re.compile(r"\blaunch notification\b", re.I),
+    re.compile(r"\bnotification signup\b", re.I),
+    re.compile(r"\bcoming soon\b", re.I),
+    re.compile(r"\bout now\b", re.I),
+    re.compile(r"\bget notified\b", re.I),
+)
 
 
 def render(root: pathlib.Path = ROOT) -> str:
@@ -58,7 +66,7 @@ def render(root: pathlib.Path = ROOT) -> str:
         "",
         "## Pages",
         "",
-        f"- [Home]({SITE}/): Overview, example puzzle, FAQ, and launch notification signup.",
+        f"- [Home]({SITE}/): Overview, example puzzle, and FAQ.",
         f"- [How to play]({SITE}/#how-to-play): Step-by-step illustrated guide to sorting, scoring, unlocking countries, difficulty levels, and the Daily puzzle.",
         f"- [Support]({SITE}/support/): Contact email (support@sortinggeography.com) and answers to common questions.",
         f"- [Privacy]({SITE}/privacy/): Plain-language details on on-device progress, non-personalised ads, anonymous usage statistics, and zero website trackers.",
@@ -75,6 +83,9 @@ def check(root: pathlib.Path = ROOT) -> list[str]:
     if not llms_path.is_file():
         return ["llms.txt is missing; run scripts/build_llms.py"]
     actual = llms_path.read_text(encoding="utf-8")
+    for pat in LAUNCH_DEPENDENT_PHRASES:
+        if pat.search(actual):
+            bad.append(f"llms.txt contains launch-dependent phrase matching {pat.pattern!r}")
     expected = render(root)
     if actual != expected:
         bad.append("llms.txt is stale or hand-edited (counts, date or text differ from sources); run scripts/build_llms.py")

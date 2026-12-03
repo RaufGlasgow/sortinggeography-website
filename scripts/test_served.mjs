@@ -86,8 +86,52 @@ test('the site has pages to check', () => {
   assert.ok(servedPages().length >= 6, servedPages().join(', '));
 });
 
+const VOID_TAGS = new Set([
+  'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
+  'link', 'meta', 'param', 'source', 'track', 'wbr',
+]);
+
+function stripOnlyPost(html) {
+  const tagRe = /<(\/?)([a-z][a-z0-9]*)(\b[^>]*?)(\/?)>/gi;
+  let out = '';
+  let last = 0;
+  let skipTag = null;
+  let depth = 0;
+  for (const m of html.matchAll(tagRe)) {
+    const [full, closing, rawName, attrs, selfClose] = m;
+    const name = rawName.toLowerCase();
+    if (skipTag) {
+      if (!closing && name === skipTag && !selfClose && !VOID_TAGS.has(name)) {
+        depth += 1;
+      } else if (closing && name === skipTag) {
+        depth -= 1;
+        if (depth === 0) {
+          skipTag = null;
+          last = m.index + full.length;
+        }
+      }
+      continue;
+    }
+    if (!closing) {
+      const clsMatch = /\bclass\s*=\s*"([^"]*)"/i.exec(attrs);
+      const classes = clsMatch ? clsMatch[1].split(/\s+/) : [];
+      if (classes.includes('only-post')) {
+        out += html.slice(last, m.index);
+        if (selfClose || VOID_TAGS.has(name)) {
+          last = m.index + full.length;
+        } else {
+          skipTag = name;
+          depth = 1;
+        }
+      }
+    }
+  }
+  if (!skipTag) out += html.slice(last);
+  return out;
+}
+
 for (const page of servedPages()) {
-  test(`${page} as the real worker sends it: no comment, nothing else changed`, async () => {
+  test(`${page} as the real worker sends it: no comment, pre-launch .only-post stripped, nothing else changed`, async () => {
     const source = readFileSync(new URL(page, SITE), 'utf8');
     // The asset layer serves /x/index.html at /x/ and /x.html at /x (it
     // redirects the .html name), so fetch the URL a visitor ends up on.
@@ -101,14 +145,20 @@ for (const page of servedPages()) {
       assert.equal(i, -1, `${path}: '${mark}' is served: ${JSON.stringify(sent.slice(Math.max(0, i - 40), i + 60))}`);
     }
     const [head, ...rest] = source.split('<!--');
-    const expected = head + rest.map((piece) => {
+    let expected = head + rest.map((piece) => {
       const end = piece.indexOf('-->');
       assert.notEqual(end, -1, `${page}: a '<!--' is never closed`);
       return piece.slice(end + 3);
     }).join('');
-    const stamped = /^(<!doctype html>\s*<html\b[^>]*?) data-launch="(?:pre|out)" data-now="\d+"(>)/i;
-    assert.match(sent, stamped, `${path}: <html> not stamped by the worker`);
-    assert.equal(sent.replace(stamped, '$1$2'), expected, `${path}: the served page is not the source minus its comments`);
+    const stamped = /^(<!doctype html>\s*<html\b[^>]*?) data-launch="(pre|out)" data-now="\d+"(>)/i;
+    const m = stamped.exec(sent);
+    assert.ok(m, `${path}: <html> not stamped by the worker`);
+    if (m[2] === 'pre') {
+      expected = stripOnlyPost(expected);
+      assert.equal(sent.includes('id6841887632'), false, `${path}: App Store ID leaked before launch`);
+      assert.equal(sent.includes('com.emptycupmedia.sorting_geography'), false, `${path}: Google Play ID leaked before launch`);
+    }
+    assert.equal(sent.replace(stamped, '$1$3'), expected, `${path}: the served page differs from expected`);
     assert.ok(sent.includes('<h1'), `${path}: no <h1> left`);
     assert.ok(sent.includes('</main>') && sent.includes('</html>'), `${path}: page cut short`);
   });
@@ -194,7 +244,7 @@ function stripComments(source) {
   }).join('');
 }
 
-const STAMPED = /^(<!doctype html>\s*<html\b[^>]*?) data-launch="(?:pre|out)" data-now="\d+"(>)/i;
+const STAMPED = /^(<!doctype html>\s*<html\b[^>]*?) data-launch="(pre|out)" data-now="\d+"(>)/i;
 
 test('country pages with ?from=app hide the .fromgame bar', async () => {
   for (const path of ['/countries/fr/?from=app', '/countries/fr/all/?from=app']) {
@@ -296,9 +346,11 @@ test('country pages without from=app (and non-country pages with from=app) are b
     assert.equal(res.status, 200, `${path}: HTTP ${res.status}`);
     assert.equal(res.headers.get('Cache-Control'), 'no-cache', `${path}: Cache-Control`);
     const sent = await res.text();
-    const expected = stripComments(readFileSync(new URL(file, SITE), 'utf8'));
-    assert.match(sent, STAMPED, `${path}: <html> not stamped`);
-    assert.equal(sent.replace(STAMPED, '$1$2'), expected, `${path}: page differs from source minus comments`);
+    let expected = stripComments(readFileSync(new URL(file, SITE), 'utf8'));
+    const m = STAMPED.exec(sent);
+    assert.ok(m, `${path}: <html> not stamped`);
+    if (m[2] === 'pre') expected = stripOnlyPost(expected);
+    assert.equal(sent.replace(STAMPED, '$1$3'), expected, `${path}: page differs from expected`);
     if (path.startsWith('/countries/')) {
       assert.ok(sent.includes('class="fromgame"') && sent.includes('Back to the game'), `${path}: .fromgame bar missing`);
     }

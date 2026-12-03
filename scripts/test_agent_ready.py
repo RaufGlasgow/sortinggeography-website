@@ -3,10 +3,12 @@
 
 Proves every new check goes GREEN on the real site and RED when broken on
 purpose:
-  - robots.txt: Content-Signal + explicit allow stanzas for AI/search crawlers
-  - sitemap.xml: generated from served indexable pages with git <lastmod>,
+  - robots.txt: Content-Signal in every User-agent group + explicit allow
+    stanzas for AI/search/AdMob crawlers
+  - sitemap.xml: generated from served indexable pages (no <lastmod>),
     excluding held languages and noindex pages
   - llms.txt: generated from src/facts.json, src/launch.js and src/features.json
+    with no launch-dependent phrases
   - IndexNow: single 32-hex key file at root matching its contents, valid
     offline dry-run payload (never sends network requests in tests or CI)
   - 404.html: styled page with noindex and core navigation links
@@ -28,6 +30,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
+import build_i18n  # noqa: E402
 import build_llms  # noqa: E402
 import build_sitemap  # noqa: E402
 import indexnow_submit  # noqa: E402
@@ -69,6 +72,37 @@ def copy_site() -> pathlib.Path:
     return tmp
 
 
+def parse_robot_groups(text: str) -> list[tuple[list[str], list[str]]]:
+    """Parse robots.txt into (user_agents, directive_lines) groups."""
+    groups: list[tuple[list[str], list[str]]] = []
+    agents: list[str] = []
+    directives: list[str] = []
+
+    def flush() -> None:
+        nonlocal agents, directives
+        if agents:
+            groups.append((agents, directives))
+        agents = []
+        directives = []
+
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            flush()
+            continue
+        low = line.lower()
+        if low.startswith("user-agent:"):
+            if directives:
+                flush()
+            agents.append(line.split(":", 1)[1].strip())
+        elif low.startswith("sitemap:"):
+            flush()
+        elif agents:
+            directives.append(line)
+    flush()
+    return groups
+
+
 def check_robots(root: pathlib.Path = ROOT) -> list[str]:
     bad: list[str] = []
     robots_path = root / "robots.txt"
@@ -76,15 +110,24 @@ def check_robots(root: pathlib.Path = ROOT) -> list[str]:
         return ["robots.txt is missing"]
     text = robots_path.read_text(encoding="utf-8")
     lines = [ln.strip() for ln in text.splitlines()]
-    if CONTENT_SIGNAL_LINE not in lines:
-        bad.append(f"robots.txt: missing {CONTENT_SIGNAL_LINE!r}")
     if "Sitemap: https://sortinggeography.com/sitemap.xml" not in lines:
         bad.append("robots.txt: missing Sitemap line")
+
+    groups = parse_robot_groups(text)
+    if not groups:
+        bad.append("robots.txt: no User-agent groups found")
+    seen_agents: set[str] = set()
+    for agents, directives in groups:
+        seen_agents.update(agents)
+        if CONTENT_SIGNAL_LINE not in directives:
+            bad.append(f"robots.txt: User-agent group {agents!r} missing {CONTENT_SIGNAL_LINE!r}")
+    if "*" not in seen_agents:
+        bad.append("robots.txt: missing User-agent: * group")
 
     rp = urllib.robotparser.RobotFileParser()
     rp.parse(text.splitlines())
     for bot in REQUIRED_BOTS:
-        if f"User-agent: {bot}" not in lines:
+        if bot not in seen_agents:
             bad.append(f"robots.txt: missing explicit User-agent stanza for {bot}")
         for path in ("/", "/app-ads.txt", "/llms.txt"):
             if not rp.can_fetch(bot, f"https://sortinggeography.com{path}"):
@@ -154,10 +197,18 @@ def edit(root: pathlib.Path, rel: str, old: str, new: str) -> None:
     p.write_text(text.replace(old, new, 1), encoding="utf-8")
 
 
-# ---- 1. Real site checks (direct against ROOT, including real git repo) -----
+def home_sitemap_line(root: pathlib.Path) -> str:
+    text = (root / "sitemap.xml").read_text(encoding="utf-8")
+    for line in text.splitlines():
+        if "<loc>https://sortinggeography.com/</loc>" in line:
+            return line
+    raise SystemExit("test setup: home <url> line not found in sitemap.xml")
+
+
+# ---- 1. Real site checks (direct against ROOT) ------------------------------
 for label, fn in (
     ("robots", check_robots),
-    ("sitemap", lambda r: build_sitemap.check(r, git_root=r)),
+    ("sitemap", build_sitemap.check),
     ("llms", build_llms.check),
     ("indexnow", check_indexnow),
     ("404", check_404),
@@ -200,36 +251,48 @@ else:
 # ---- 2. Mutation cases (every guard must go RED when broken on purpose) -----
 # robots.txt mutations
 run_case("robots", "untouched copy", False, check_robots)
-run_case("robots", "robots without Content-Signal", True, check_robots,
-         lambda r: edit(r, "robots.txt", CONTENT_SIGNAL_LINE + "\n", ""))
+run_case("robots", "robots without any Content-Signal", True, check_robots,
+         lambda r: (r / "robots.txt").write_text(
+             (r / "robots.txt").read_text(encoding="utf-8").replace(CONTENT_SIGNAL_LINE + "\n", ""),
+             encoding="utf-8"))
+run_case("robots", "one group (GPTBot) without Content-Signal", True, check_robots,
+         lambda r: edit(r, "robots.txt",
+                        f"User-agent: GPTBot\nAllow: /\n{CONTENT_SIGNAL_LINE}\n",
+                        "User-agent: GPTBot\nAllow: /\n"))
+run_case("robots", "AdMob group (Google-adstxt) without Content-Signal", True, check_robots,
+         lambda r: edit(r, "robots.txt",
+                        f"User-agent: Google-adstxt\nAllow: /\n{CONTENT_SIGNAL_LINE}\n",
+                        "User-agent: Google-adstxt\nAllow: /\n"))
 run_case("robots", "robots blocks OAI-SearchBot", True, check_robots,
          lambda r: edit(r, "robots.txt", "User-agent: OAI-SearchBot\nAllow: /",
                         "User-agent: OAI-SearchBot\nDisallow: /"))
 run_case("robots", "robots drops PerplexityBot stanza", True, check_robots,
-         lambda r: edit(r, "robots.txt", "User-agent: PerplexityBot\nAllow: /\n", ""))
+         lambda r: edit(r, "robots.txt",
+                        f"User-agent: PerplexityBot\nAllow: /\n{CONTENT_SIGNAL_LINE}\n", ""))
 
-# sitemap.xml mutations
-sm_check = lambda r: build_sitemap.check(r, git_root=ROOT)
-run_case("sitemap", "untouched copy", False, sm_check)
-run_case("sitemap", "sitemap containing a held-language URL (/de/)", True, sm_check,
+# sitemap.xml mutations (lines derived from current sitemap.xml; no hard-coded dates)
+run_case("sitemap", "untouched copy", False, build_sitemap.check)
+run_case("sitemap", "sitemap containing a held-language URL (/de/)", True, build_sitemap.check,
+         lambda r: edit(r, "sitemap.xml", "</urlset>",
+                        "  <url><loc>https://sortinggeography.com/de/</loc></url>\n</urlset>"))
+run_case("sitemap", "sitemap containing held-language URL with <lastmod> (caught by build_i18n)", True, build_i18n.gates,
          lambda r: edit(r, "sitemap.xml", "</urlset>",
                         "  <url><loc>https://sortinggeography.com/de/</loc><lastmod>2026-12-01</lastmod></url>\n</urlset>"))
-run_case("sitemap", "sitemap containing noindex 404.html", True, sm_check,
+run_case("sitemap", "sitemap containing noindex 404.html", True, build_sitemap.check,
          lambda r: edit(r, "sitemap.xml", "</urlset>",
-                        "  <url><loc>https://sortinggeography.com/404.html</loc><lastmod>2026-12-03</lastmod></url>\n</urlset>"))
-run_case("sitemap", "sitemap missing <lastmod>", True, sm_check,
-         lambda r: edit(r, "sitemap.xml",
-                        "<loc>https://sortinggeography.com/</loc><lastmod>2026-12-02</lastmod>",
-                        "<loc>https://sortinggeography.com/</loc>"))
-run_case("sitemap", "sitemap with stale <lastmod> date", True, sm_check,
-         lambda r: edit(r, "sitemap.xml",
-                        "<loc>https://sortinggeography.com/</loc><lastmod>2026-12-02</lastmod>",
-                        "<loc>https://sortinggeography.com/</loc><lastmod>2025-01-01</lastmod>"))
+                        "  <url><loc>https://sortinggeography.com/404.html</loc></url>\n</urlset>"))
+run_case("sitemap", "sitemap drops the home URL", True, build_sitemap.check,
+         lambda r: edit(r, "sitemap.xml", home_sitemap_line(r) + "\n", ""))
+run_case("sitemap", "sitemap carries unwanted <lastmod>", True, build_sitemap.check,
+         lambda r: edit(r, "sitemap.xml", home_sitemap_line(r),
+                        home_sitemap_line(r).replace("</url>", "<lastmod>2026-01-01</lastmod></url>")))
 
 # llms.txt mutations
 run_case("llms", "untouched copy", False, build_llms.check)
 run_case("llms", "llms.txt with a stale count (184 -> 999)", True, build_llms.check,
          lambda r: edit(r, "llms.txt", "184 questions", "999 questions"))
+run_case("llms", "llms.txt with launch-dependent phrase (launch notification signup)", True, build_llms.check,
+         lambda r: edit(r, "llms.txt", "and FAQ.", "FAQ, and launch notification signup."))
 run_case("llms", "src/facts.json count changed without rebuilding llms.txt", True, build_llms.check,
          lambda r: edit(r, "src/facts.json", '"axes": 184', '"axes": 185'))
 run_case("llms", "src/launch.js date moved without rebuilding llms.txt", True, build_llms.check,

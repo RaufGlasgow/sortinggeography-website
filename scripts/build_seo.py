@@ -12,8 +12,9 @@ holding:
     width/height/alt) and Twitter card (summary_large_image);
   - JSON-LD:
       * on each language's home page: an @graph with Organization (linked via
-        @id, logo, sameAs from build_launch.STORES + sortinghistory.com),
-        WebSite, and ["MobileApplication", "VideoGame"] (no ratings/reviews);
+        @id, logo; no sameAs), WebSite, and ["MobileApplication", "VideoGame"]
+        (inLanguage from src/facts.json "languages", installUrl from
+        build_launch.STORES only at or after release, no ratings/reviews);
       * on every other page: a BreadcrumbList (Home > page).
 
 Nothing is typed by hand per page.
@@ -36,6 +37,7 @@ import pathlib
 import re
 import struct
 import sys
+import time
 
 _HERE = str(pathlib.Path(__file__).resolve().parent)
 if _HERE not in sys.path:
@@ -46,7 +48,6 @@ import site_i18n  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SITE = "https://sortinggeography.com"
-SISTER_SITE = "https://sortinghistory.com"
 IGNORED = {"docs", "src", "scripts", "node_modules", ".git", ".github", ".wrangler", "functions"}
 REGION = re.compile(r"(<!-- seo:head -->)(.*?)(<!-- /seo:head -->)", re.S)
 PUBLISHER = "Empty Cup Media LLC"        # terms/index.html (Ra'uf 2026-11-19)
@@ -127,9 +128,32 @@ def home_url_for(rel: str) -> str:
     return SITE + "/"
 
 
-def same_as_urls() -> list[str]:
-    """Store links from build_launch.STORES (non-None only) plus the sister game."""
-    return [url for _k, _n, url in build_launch.STORES if url] + [SISTER_SITE]
+STORE_LEAK_RE = re.compile(
+    r"id6841887632|com\.emptycupmedia\.sorting_geography"
+    r"|play\.google\.com/store/apps|(?:apps|itunes)\.apple\.com/",
+    re.I,
+)
+
+
+def store_urls() -> list[str]:
+    """Store listing URLs from build_launch.STORES (non-None only)."""
+    return [url for _k, _n, url in build_launch.STORES if url]
+
+
+def is_post_launch(root: pathlib.Path = ROOT, now_ms: int | None = None) -> bool:
+    """True at or after RELEASE_UTC_MS from src/launch.js (same rule as launchState)."""
+    ms = build_launch.release_ms(root)
+    now = int(time.time() * 1000) if now_ms is None else now_ms
+    return now >= ms
+
+
+def app_languages(root: pathlib.Path = ROOT) -> list[str]:
+    """App languages from src/facts.json (the single source for #app inLanguage)."""
+    facts = json.loads((root / "src" / "facts.json").read_text(encoding="utf-8"))
+    langs = facts.get("languages")
+    if not isinstance(langs, list) or not langs or not all(isinstance(x, str) for x in langs):
+        raise SystemExit("src/facts.json: 'languages' must be a non-empty list of strings")
+    return list(langs)
 
 
 def og_locale_of(lang: str) -> str:
@@ -165,7 +189,14 @@ def page_label(title: str) -> str:
     return title.split(" — ", 1)[0].strip() or title
 
 
-def home_json_ld(url: str, lang: str, desc: str) -> dict:
+def home_json_ld(
+    url: str,
+    lang: str,
+    desc: str,
+    *,
+    languages: list[str],
+    install_urls: list[str] | None = None,
+) -> dict:
     org = {
         "@id": ORG_ID,
         "@type": "Organization",
@@ -177,7 +208,6 @@ def home_json_ld(url: str, lang: str, desc: str) -> dict:
             "width": APP_ICON_SIZE,
             "height": APP_ICON_SIZE,
         },
-        "sameAs": same_as_urls(),
     }
     website = {
         "@id": f"{url}#website",
@@ -200,7 +230,7 @@ def home_json_ld(url: str, lang: str, desc: str) -> dict:
         "applicationCategory": "GameApplication",
         "genre": ["Trivia", "Educational", "Puzzle"],
         "gamePlatform": ["Android", "iOS"],
-        "inLanguage": lang,
+        "inLanguage": languages,
         "offers": {
             "@type": "Offer",
             "price": "0",
@@ -209,6 +239,8 @@ def home_json_ld(url: str, lang: str, desc: str) -> dict:
         "image": APP_ICON_URL,
         "publisher": {"@id": ORG_ID},
     }
+    if install_urls:
+        app["installUrl"] = list(install_urls)
     return {
         "@context": "https://schema.org",
         "@graph": [org, website, app],
@@ -241,7 +273,7 @@ def _dump_ld(data: dict) -> str:
     return f'<script type="application/ld+json">{raw}</script>'
 
 
-def region(rel: str, text: str) -> str:
+def region(rel: str, text: str, root: pathlib.Path = ROOT, now_ms: int | None = None) -> str:
     e = lambda s: html.escape(s, quote=True)
     url = canonical_of(rel)
     lang = lang_of(text)
@@ -261,14 +293,16 @@ def region(rel: str, text: str) -> str:
         '<meta name="twitter:card" content="summary_large_image">',
     ]
     if is_home(rel):
-        out.append(_dump_ld(home_json_ld(url, lang, desc)))
+        langs = app_languages(root)
+        install = store_urls() if is_post_launch(root, now_ms) else None
+        out.append(_dump_ld(home_json_ld(url, lang, desc, languages=langs, install_urls=install)))
     else:
         out.append(_dump_ld(breadcrumb_json_ld(rel, title)))
     return "\n" + "\n".join(out) + "\n"
 
 
-def render(rel: str, text: str) -> str:
-    return REGION.sub(lambda m: m.group(1) + region(rel, text) + m.group(3), text)
+def render(rel: str, text: str, root: pathlib.Path = ROOT, now_ms: int | None = None) -> str:
+    return REGION.sub(lambda m: m.group(1) + region(rel, text, root=root, now_ms=now_ms) + m.group(3), text)
 
 
 def png_dimensions(path: pathlib.Path) -> tuple[int, int] | None:
@@ -340,10 +374,24 @@ def _site_file_exists(root: pathlib.Path, url: str) -> pathlib.Path | None:
     return p if p.is_file() else None
 
 
-def check_entity(root: pathlib.Path = ROOT) -> list[str]:
+def _find_store_refs(obj: object, known_urls: list[str], found: list[str]) -> None:
+    if isinstance(obj, str):
+        if STORE_LEAK_RE.search(obj) or any(u in obj for u in known_urls):
+            found.append(obj)
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            _find_store_refs(v, known_urls, found)
+    elif isinstance(obj, list):
+        for item in obj:
+            _find_store_refs(item, known_urls, found)
+
+
+def check_entity(root: pathlib.Path = ROOT, now_ms: int | None = None) -> list[str]:
     """Semantic validation of entity JSON-LD, BreadcrumbList, and OG/Twitter tags."""
     bad: list[str] = []
-    want_same_as = same_as_urls()
+    post = is_post_launch(root, now_ms)
+    want_langs = app_languages(root)
+    want_install = store_urls()
     dim_cache: dict[pathlib.Path, tuple[int, int] | None] = {}
 
     for p in pages(root):
@@ -388,6 +436,13 @@ def check_entity(root: pathlib.Path = ROOT) -> list[str]:
         if forbidden:
             bad.append(f"{rel}: JSON-LD contains forbidden rating/review field(s): {sorted(forbidden)}")
 
+        if not post:
+            leaks: list[str] = []
+            for blk in blocks:
+                _find_store_refs(blk, want_install, leaks)
+            if leaks:
+                bad.append(f"{rel}: JSON-LD contains store URL/ID before release: {leaks[0]!r}")
+
         nodes = _nodes_in(blocks)
         if is_home(rel):
             by_id = {n["@id"]: n for n in nodes if isinstance(n.get("@id"), str)}
@@ -405,8 +460,8 @@ def check_entity(root: pathlib.Path = ROOT) -> list[str]:
                 logo_url = logo.get("url") if isinstance(logo, dict) else logo
                 if _site_file_exists(root, logo_url or "") is None:
                     bad.append(f"{rel}: Organization.logo does not point to a served image ({logo_url!r})")
-                if org.get("sameAs") != want_same_as:
-                    bad.append(f"{rel}: Organization.sameAs is {org.get('sameAs')!r}, expected {want_same_as!r}")
+                if "sameAs" in org:
+                    bad.append(f"{rel}: Organization must not have sameAs (got {org.get('sameAs')!r})")
                 if not org.get("@id"):
                     bad.append(f"{rel}: Organization missing @id")
 
@@ -440,11 +495,17 @@ def check_entity(root: pathlib.Path = ROOT) -> list[str]:
                     ("applicationCategory", "GameApplication"),
                     ("genre", ["Trivia", "Educational", "Puzzle"]),
                     ("gamePlatform", ["Android", "iOS"]),
-                    ("inLanguage", lang_of(text)),
+                    ("inLanguage", want_langs),
                 ]
                 for field, expected in checks:
                     if app.get(field) != expected:
                         bad.append(f"{rel}: app.{field} is {app.get(field)!r}, expected {expected!r}")
+                if post:
+                    if want_install and app.get("installUrl") != want_install:
+                        bad.append(f"{rel}: app.installUrl is {app.get('installUrl')!r}, expected {want_install!r}")
+                else:
+                    if "installUrl" in app or "sameAs" in app:
+                        bad.append(f"{rel}: app must not carry installUrl or sameAs before release")
                 offers = app.get("offers")
                 if not (isinstance(offers, dict) and offers.get("price") == "0" and offers.get("priceCurrency") == "USD"):
                     bad.append(f"{rel}: app.offers must have price '0' and priceCurrency 'USD' (got {offers!r})")
@@ -473,7 +534,7 @@ def check_entity(root: pathlib.Path = ROOT) -> list[str]:
     return bad
 
 
-def check(root: pathlib.Path = ROOT) -> list[str]:
+def check(root: pathlib.Path = ROOT, now_ms: int | None = None) -> list[str]:
     bad = []
     for p in pages(root):
         rel = str(p.relative_to(root))
@@ -484,7 +545,7 @@ def check(root: pathlib.Path = ROOT) -> list[str]:
             continue
         if not title_of(text) or not description_of(text):
             bad.append(f"{rel}: no <title> or meta description")
-        if render(rel, text) != text:
+        if render(rel, text, root=root, now_ms=now_ms) != text:
             bad.append(f"{rel}: the seo:head region is stale or hand-edited; run scripts/build_seo.py")
         rest = REGION.sub(" ", text)
         if re.search(r'rel="canonical"|property="og:|name="twitter:', rest):
@@ -511,7 +572,7 @@ def check(root: pathlib.Path = ROOT) -> list[str]:
                 bad.append(f"{rel}: hreflang links without x-default")
             if url_of(rel) not in {u for _, u in hl}:
                 bad.append(f"{rel}: hreflang links that do not include the page itself")
-    return bad + check_entity(root) + reciprocity(root)
+    return bad + check_entity(root, now_ms=now_ms) + reciprocity(root)
 
 
 def reciprocity(root: pathlib.Path = ROOT) -> list[str]:
@@ -532,11 +593,11 @@ def reciprocity(root: pathlib.Path = ROOT) -> list[str]:
     return bad
 
 
-def build(root: pathlib.Path = ROOT) -> None:
+def build(root: pathlib.Path = ROOT, now_ms: int | None = None) -> None:
     for p in pages(root):
         rel = str(p.relative_to(root))
         text = p.read_text(encoding="utf-8")
-        new = render(rel, text)
+        new = render(rel, text, root=root, now_ms=now_ms)
         if new != text:
             p.write_text(new, encoding="utf-8")
             print(f"wrote {rel}")

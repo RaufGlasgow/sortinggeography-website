@@ -3,24 +3,29 @@
 
 Verifies:
   1. On the real site (ROOT):
-     - JSON-LD parses on every home page and carries WebSite, Organization,
-       and ["MobileApplication", "VideoGame"] linked via @id, with all
-       required fields and no rating/review fields.
-     - Organization.sameAs equals non-None build_launch.STORES URLs +
-       https://sortinghistory.com.
+     - JSON-LD parses on every home page and carries WebSite, Organization (with
+       NO sameAs), and ["MobileApplication", "VideoGame"] linked via @id, with
+       inLanguage equal to src/facts.json "languages", no rating/review fields,
+       and store URLs on app.installUrl only at or after release.
      - Every non-home page carries a BreadcrumbList (Home > page).
      - Every served page carries og:image pointing at an existing 1200x630 PNG,
        og:image:width/height/alt, og:locale, and twitter:card=summary_large_image.
-  2. Mutation cases (on isolated temp copies, never touching ROOT):
-     - baseline rebuilt copy -> GREEN (and build_og_image produces 1200x630 PNG)
+  2. Mutation cases (on isolated temp copies using the committed OG PNG, so no
+     Pillow dependency is needed in CI):
+     - baseline rebuilt copy -> GREEN
      - drop operatingSystem -> RED
      - add aggregateRating -> RED
      - add review -> RED
      - og image missing -> RED
      - og image wrong dimensions -> RED
-     - Organization.sameAs missing sortinghistory.com -> RED
+     - Organization carries sameAs -> RED
+     - store URL in JSON-LD before release (app.installUrl / Organization.sameAs) -> RED
+     - app.inLanguage set to page language string instead of facts.json languages -> RED
+     - post-launch build includes app.installUrl and passes checks -> GREEN
      - BreadcrumbList removed from sub-page -> RED
      - stale seo:head region -> RED
+  3. Separate build_og_image generator test: runs only when Pillow is importable;
+     otherwise skips with a printed reason and does NOT count as a pass.
 
     python3 scripts/test_seo_entity.py
 """
@@ -46,6 +51,8 @@ import build_seo  # noqa: E402
 import check_platform  # noqa: E402
 
 failures: list[str] = []
+passed = 0
+skipped = 0
 
 SAMPLE_PAGES = (
     "index.html",
@@ -64,9 +71,18 @@ SAMPLE_PAGES = (
 
 
 def record(tag: str, ok: bool, detail: str) -> None:
+    global passed
     print(f"{'ok  ' if ok else 'FAIL'} {tag:8s} {detail}")
-    if not ok:
+    if ok:
+        passed += 1
+    else:
         failures.append(f"{tag}: {detail}")
+
+
+def record_skip(tag: str, detail: str) -> None:
+    global skipped
+    skipped += 1
+    print(f"skip {tag:8s} {detail}")
 
 
 def make_tiny_png(width: int, height: int) -> bytes:
@@ -85,15 +101,18 @@ def make_tiny_png(width: int, height: int) -> bytes:
     )
 
 
-def make_fixture() -> pathlib.Path:
-    """Copy a representative slice of the site into a temp dir and build OG + SEO."""
+def make_fixture(now_ms: int | None = None) -> pathlib.Path:
+    """Copy a representative slice of the site (and the committed OG PNG) into a temp dir."""
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="sg-seo-entity-"))
     shutil.copy2(ROOT / "style.css", tmp / "style.css")
 
-    # Copy images/app-icon-1024.png and fonts/ so build_og_image runs cleanly in tmp.
-    (tmp / "images").mkdir(parents=True)
+    (tmp / "images/og").mkdir(parents=True)
     shutil.copy2(ROOT / "images/app-icon-1024.png", tmp / "images/app-icon-1024.png")
-    shutil.copytree(ROOT / "fonts", tmp / "fonts")
+    shutil.copy2(ROOT / build_seo.OG_IMAGE_REL, tmp / build_seo.OG_IMAGE_REL)
+
+    (tmp / "src").mkdir(parents=True)
+    shutil.copy2(ROOT / "src/facts.json", tmp / "src/facts.json")
+    shutil.copy2(ROOT / "src/launch.js", tmp / "src/launch.js")
 
     for rel in SAMPLE_PAGES:
         src = ROOT / rel
@@ -102,8 +121,7 @@ def make_fixture() -> pathlib.Path:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
 
-    build_og_image.build(tmp)
-    build_seo.build(tmp)
+    build_seo.build(tmp, now_ms=now_ms)
     return tmp
 
 
@@ -128,9 +146,31 @@ def find_node(ld: dict, wanted_type: str) -> dict:
     raise RuntimeError(f"node of type {wanted_type!r} not found")
 
 
-# ---- 1. Real site checks ----------------------------------------------------
+# ---- 1. Optional build_og_image check (runs only if Pillow is importable) ---
+def test_build_og_image() -> None:
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        record_skip("gen", "build_og_image skipped (Pillow not installed)")
+        return
+
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="sg-og-test-"))
+    try:
+        shutil.copy2(ROOT / "style.css", tmp / "style.css")
+        (tmp / "images").mkdir(parents=True)
+        shutil.copy2(ROOT / "images/app-icon-1024.png", tmp / "images/app-icon-1024.png")
+        shutil.copytree(ROOT / "fonts", tmp / "fonts")
+        build_og_image.build(tmp)
+        dims = build_seo.png_dimensions(tmp / build_seo.OG_IMAGE_REL)
+        record("gen", dims == (1200, 630), f"build_og_image produces 1200x630 PNG (got {dims})")
+    finally:
+        shutil.rmtree(tmp)
+
+
+# ---- 2. Real site checks ----------------------------------------------------
 def check_real_site() -> None:
-    expected_same_as = [u for _k, _n, u in build_launch.STORES if u] + ["https://sortinghistory.com"]
+    want_langs = build_seo.app_languages(ROOT)
+    post = build_seo.is_post_launch(ROOT)
     all_pages = build_seo.pages(ROOT)
     home_pages = [p for p in all_pages if build_seo.is_home(str(p.relative_to(ROOT)))]
     sub_pages = [p for p in all_pages if not build_seo.is_home(str(p.relative_to(ROOT)))]
@@ -138,7 +178,6 @@ def check_real_site() -> None:
     record("site", len(home_pages) >= 1 and len(sub_pages) >= 5,
            f"discovered {len(home_pages)} home pages and {len(sub_pages)} sub-pages")
 
-    # Direct check of build_seo.check_entity(ROOT) and build_seo.check(ROOT).
     entity_errs = build_seo.check_entity(ROOT)
     record("site", not entity_errs,
            "real site entity JSON-LD, BreadcrumbList, and 1200x630 og:image"
@@ -149,46 +188,73 @@ def check_real_site() -> None:
            "real site build_seo.check(ROOT) clean"
            + ("" if not stale_errs else f" ({len(stale_errs)} errors; first: {stale_errs[0]})"))
 
-    # Explicit assertion on every home page's sameAs matching build_launch.STORES.
-    same_as_bad: list[str] = []
+    # Explicit assertion on every home page: Organization has NO sameAs,
+    # app.inLanguage == facts.json languages, and pre-launch has no store URLs.
+    home_bad: list[str] = []
     for p in home_pages:
         rel = str(p.relative_to(ROOT))
         blocks, errs = build_seo._extract_ld_blocks(p.read_text(encoding="utf-8"))
         if errs:
-            same_as_bad.append(f"{rel}: {errs[0]}")
+            home_bad.append(f"{rel}: {errs[0]}")
             continue
         nodes = build_seo._nodes_in(blocks)
         orgs = [n for n in nodes if "Organization" in build_seo._types_of(n)]
-        if not orgs or orgs[0].get("sameAs") != expected_same_as:
-            same_as_bad.append(f"{rel}: sameAs mismatch")
-    record("site", not same_as_bad,
-           f"sameAs on all {len(home_pages)} home pages equals non-None STORES + sortinghistory.com"
-           + ("" if not same_as_bad else f" ({same_as_bad[0]})"))
+        apps = [n for n in nodes if {"MobileApplication", "VideoGame"}.issubset(build_seo._types_of(n))]
+        if not orgs or "sameAs" in orgs[0]:
+            home_bad.append(f"{rel}: Organization must have no sameAs")
+        if not apps or apps[0].get("inLanguage") != want_langs:
+            home_bad.append(f"{rel}: app.inLanguage != {want_langs!r}")
+        if not post and apps and ("installUrl" in apps[0] or "sameAs" in apps[0]):
+            home_bad.append(f"{rel}: app has store URL before release")
+    record("site", not home_bad,
+           f"all {len(home_pages)} home pages: no Organization.sameAs, app.inLanguage={want_langs}, release-gated store URLs"
+           + ("" if not home_bad else f" ({home_bad[0]})"))
 
 
-# ---- 2. Isolated fixture + mutation proof (RED / GREEN) ---------------------
+# ---- 3. Isolated fixture + mutation proof (RED / GREEN) ---------------------
 def run_mutations() -> None:
-    # Baseline: generator builds OG PNG + SEO regions cleanly and passes all checks.
-    base = make_fixture()
-    try:
-        og_path = base / build_seo.OG_IMAGE_REL
-        dims = build_seo.png_dimensions(og_path)
-        record("gen", dims == (1200, 630), f"build_og_image produces 1200x630 PNG (got {dims})")
+    release_ms = build_launch.release_ms(ROOT)
+    pre_ms = release_ms - 60_000
+    post_ms = release_ms
 
-        ent = build_seo.check_entity(base)
-        full = build_seo.check(base)
+    # Baseline pre-launch fixture passes check_entity, check, and check_platform.
+    base = make_fixture(now_ms=pre_ms)
+    try:
+        ent = build_seo.check_entity(base, now_ms=pre_ms)
+        full = build_seo.check(base, now_ms=pre_ms)
         plat = check_platform.check(check_platform.targets(base), base)
         record("fixture", not ent and not full and not plat,
-               "rebuilt fixture passes check_entity, check, and check_platform"
+               "rebuilt pre-launch fixture passes check_entity, check, and check_platform"
                + ("" if not (ent or full or plat) else f" (first: {(ent + full + plat)[0]})"))
     finally:
         shutil.rmtree(base)
 
-    def mut_case(name: str, mutate, expect_red: bool = True, use_full_check: bool = False) -> None:
-        tmp = make_fixture()
+    # Post-launch fixture includes app.installUrl (both stores) and passes checks.
+    post_fix = make_fixture(now_ms=post_ms)
+    try:
+        blocks, _ = build_seo._extract_ld_blocks((post_fix / "index.html").read_text(encoding="utf-8"))
+        app = find_node(blocks[0], "MobileApplication")
+        org = find_node(blocks[0], "Organization")
+        ent = build_seo.check_entity(post_fix, now_ms=post_ms)
+        full = build_seo.check(post_fix, now_ms=post_ms)
+        ok_post = (
+            not ent
+            and not full
+            and "sameAs" not in org
+            and app.get("installUrl") == build_seo.store_urls()
+        )
+        record("fixture", ok_post,
+               "post-launch fixture puts store URLs on app.installUrl (no Organization.sameAs) and passes checks"
+               + ("" if ok_post else f" (ent={ent}, full={full}, app.installUrl={app.get('installUrl')!r})"))
+    finally:
+        shutil.rmtree(post_fix)
+
+    def mut_case(name: str, mutate, expect_red: bool = True, use_full_check: bool = False,
+                 now_ms: int = pre_ms) -> None:
+        tmp = make_fixture(now_ms=now_ms)
         try:
             mutate(tmp)
-            errs = build_seo.check(tmp) if use_full_check else build_seo.check_entity(tmp)
+            errs = build_seo.check(tmp, now_ms=now_ms) if use_full_check else build_seo.check_entity(tmp, now_ms=now_ms)
             red = bool(errs)
         finally:
             shutil.rmtree(tmp)
@@ -229,14 +295,34 @@ def run_mutations() -> None:
         expect_red=True,
     )
 
-    # Extra mutation: sameAs drops sortinghistory.com -> red
-    def drop_sister(r: pathlib.Path) -> None:
-        def fn(ld: dict) -> None:
-            org = find_node(ld, "Organization")
-            org["sameAs"] = [u for u in org["sameAs"] if "sortinghistory.com" not in u]
-        mutate_ld(r, "index.html", fn)
+    # Finding 4: Organization carries sameAs -> red
+    def add_org_same_as(r: pathlib.Path) -> None:
+        mutate_ld(r, "index.html", lambda ld: find_node(ld, "Organization").__setitem__("sameAs", ["https://sortinghistory.com"]))
 
-    mut_case("drop sortinghistory.com from Organization.sameAs", drop_sister, expect_red=True)
+    mut_case("add sameAs to Organization node", add_org_same_as, expect_red=True)
+
+    # Finding 4: store URL in JSON-LD before release -> red
+    def add_store_url_pre(r: pathlib.Path) -> None:
+        mutate_ld(
+            r, "index.html",
+            lambda ld: find_node(ld, "MobileApplication").__setitem__("installUrl", build_seo.store_urls()),
+        )
+
+    mut_case("store URL in app.installUrl JSON-LD before release", add_store_url_pre, expect_red=True)
+
+    def add_store_url_org_pre(r: pathlib.Path) -> None:
+        mutate_ld(
+            r, "index.html",
+            lambda ld: find_node(ld, "Organization").__setitem__("sameAs", build_seo.store_urls()),
+        )
+
+    mut_case("store URL in Organization.sameAs JSON-LD before release", add_store_url_org_pre, expect_red=True)
+
+    # Finding 8: app.inLanguage set to page language string instead of facts.json languages -> red
+    def wrong_app_lang(r: pathlib.Path) -> None:
+        mutate_ld(r, "de/index.html", lambda ld: find_node(ld, "MobileApplication").__setitem__("inLanguage", "de"))
+
+    mut_case("app.inLanguage set to page language ('de') instead of facts.json languages", wrong_app_lang, expect_red=True)
 
     # Extra mutation: remove BreadcrumbList on sub-page -> red
     def drop_breadcrumb(r: pathlib.Path) -> None:
@@ -260,9 +346,11 @@ def run_mutations() -> None:
 
 
 if __name__ == "__main__":
+    test_build_og_image()
     run_mutations()
     check_real_site()
     if failures:
         print(f"FAIL seo_entity: {len(failures)} failure(s): {failures[0]}")
         sys.exit(1)
-    print("ok   seo_entity: entity JSON-LD, BreadcrumbList, 1200x630 og:image, and mutation cases passed")
+    skip_note = f", {skipped} skipped" if skipped else ""
+    print(f"ok   seo_entity: {passed} checks passed{skip_note}")

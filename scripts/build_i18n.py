@@ -34,6 +34,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import build_launch  # noqa: E402
+import build_sitemap  # noqa: E402
 import site_i18n  # noqa: E402
 
 ROOT = site_i18n.ROOT
@@ -419,16 +420,8 @@ def gates(root: pathlib.Path = ROOT) -> list[str]:
 
 
 def sitemap_text(root: pathlib.Path = ROOT) -> str:
-    """The sitemap with exactly one <url> per published language page (crawlable, 18.4)."""
-    f = root / "sitemap.xml"
-    t = f.read_text(encoding="utf-8")
-    folders = "|".join(re.escape(site_i18n.folder(lg)) for lg in site_i18n.GAME_LOCALES)   # only language folders
-    t = re.sub(r"  <url><loc>" + re.escape(SITE) + f"(?:{folders})" + r"[a-z/]*</loc></url>\n", "", t)
-    # review-share L2: every served language page that is its own page (not the privacy copy, which canonicals to
-    # /privacy/): /de/, /de/support/ ...
-    add = "".join(f"  <url><loc>{page_url(lg, pg)}</loc></url>\n" for lg in site_i18n.served(root)
-                  for pg in pages_for(lg) if pg not in NOT_ALTERNATES)
-    return t.replace("</urlset>", add + "</urlset>", 1)
+    """Delegate sitemap rendering to the single writer (scripts/build_sitemap.py)."""
+    return build_sitemap.render(root)
 
 
 ASSETSIGNORE = ".assetsignore"
@@ -460,11 +453,6 @@ def build(root: pathlib.Path = ROOT) -> None:
     if not ai.exists() or _lines(ai) != set(want_ai.split()):   # the order of lines does not matter
         ai.write_text(want_ai, encoding="utf-8")
         print(f"wrote {ASSETSIGNORE} (held: {held(root) or 'none'})")
-    sm = root / "sitemap.xml"
-    want = sitemap_text(root)
-    if sm.read_text(encoding="utf-8") != want:
-        sm.write_text(want, encoding="utf-8")
-        print("wrote sitemap.xml")
     for lang in ["en", *site_i18n.published(root)]:
         for page in pages_for(lang):
             p = root / page_path(lang, page)
@@ -484,6 +472,7 @@ def build(root: pathlib.Path = ROOT) -> None:
     import build_seo
     build_features.build(root)
     build_seo.build(root)
+    build_sitemap.build(root)
 
 
 # ---------------------------------------------------------------------------

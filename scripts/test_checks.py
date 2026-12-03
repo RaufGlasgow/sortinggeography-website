@@ -142,6 +142,21 @@ def edit(root: pathlib.Path, rel: str, old: str, new: str) -> None:
     write_safe(p, text.replace(old, new, 1))
 
 
+def drop_sitemap_url(root: pathlib.Path, loc: str) -> None:
+    p = root / "sitemap.xml"
+    text = p.read_text(encoding="utf-8")
+    new, count = re.subn(
+        rf"[ \t]*<url>.*?<loc>{re.escape(loc)}</loc>.*?</url>\n?",
+        "",
+        text,
+        count=1,
+        flags=re.S,
+    )
+    if count != 1:
+        raise SystemExit(f"test setup: <loc>{loc}</loc> not found in sitemap.xml")
+    write_safe(p, new)
+
+
 def launch_case(name: str, expect_red: bool, mutate=None, now_ms: int = EARLY, stores=None,
                 copy_countries: str | None = None, match: str | None = None) -> None:
     cc = ("skip" if stores is not None else "symlink") if copy_countries is None else copy_countries
@@ -282,8 +297,8 @@ store_case("robots.txt blocks only the AdMob crawler", True, lambda r: (r / "rob
     (r / "robots.txt").read_text().replace("User-agent: Google-adstxt\nAllow: /", "User-agent: Google-adstxt\nDisallow: /")))
 store_case("robots.txt blocks app-ads.txt by path", True, lambda r: (r / "robots.txt").write_text(
     "User-agent: *\nDisallow: /app-ads.txt\n"))
-store_case("sitemap drops the support page", True, lambda r: edit(
-    r, "sitemap.xml", "  <url><loc>https://sortinggeography.com/support/</loc></url>\n", ""))
+store_case("sitemap drops the support page", True, lambda r: drop_sitemap_url(
+    r, "https://sortinggeography.com/support/"))
 store_case("look-alike: a comment line in app-ads.txt", False, lambda r: (r / "app-ads.txt").write_text(
     "# Sorting Geography\n" + (r / "app-ads.txt").read_text()))
 
@@ -345,6 +360,46 @@ launch_case(
     lambda r: edit(
         r, "index.html", HERO,
         HERO + '\n        <a class="badge" href="https://apps.apple.com/app/id6841887632">App Store</a>',
+    ),
+    copy_countries="skip",
+    match="store link visible in pre-launch state",
+)
+launch_case(
+    "pre-state page with store ID in itms-apps:// href outside .only-post -> red",
+    True,
+    lambda r: edit(
+        r, "index.html", HERO,
+        HERO + '\n        <a href="itms-apps://apps.apple.com/app/id6841887632">App</a>',
+    ),
+    copy_countries="skip",
+    match="store link visible in pre-launch state",
+)
+launch_case(
+    "pre-state page with store ID in <meta http-equiv=refresh> -> red",
+    True,
+    lambda r: edit(
+        r, "index.html", "</head>",
+        '<meta http-equiv="refresh" content="0;url=https://play.google.com/store/apps/details?id=com.emptycupmedia.sorting_geography">\n</head>',
+    ),
+    copy_countries="skip",
+    match="store link visible in pre-launch state",
+)
+launch_case(
+    "pre-state page with store ID in <script> outside .only-post -> red",
+    True,
+    lambda r: edit(
+        r, "index.html", "</head>",
+        '<script type="application/ld+json">{"installUrl":"https://apps.apple.com/app/id6841887632"}</script>\n</head>',
+    ),
+    copy_countries="skip",
+    match="store link visible in pre-launch state",
+)
+launch_case(
+    "pre-state page with store ID in text outside .only-post -> red",
+    True,
+    lambda r: edit(
+        r, "index.html", HERO,
+        HERO + '\n        <p>Package: com.emptycupmedia.sorting_geography</p>',
     ),
     copy_countries="skip",
     match="store link visible in pre-launch state",
@@ -609,8 +664,8 @@ launch_case("press release line typed by hand", True, lambda r: edit(
 store_case("press page loses its contact", True, lambda r: edit(
     r, "press/index.html", 'href="mailto:support@sortinggeography.com?subject=Press"', 'href="mailto:x@example.com"'))
 store_case("terms page deleted", True, lambda r: (r / "terms/index.html").unlink())
-store_case("sitemap drops the press page", True, lambda r: edit(
-    r, "sitemap.xml", "  <url><loc>https://sortinggeography.com/press/</loc></url>\n", ""))
+store_case("sitemap drops the press page", True, lambda r: drop_sitemap_url(
+    r, "https://sortinggeography.com/press/"))
 
 
 def todo_case(name, mutate, expect_red, links=True):
@@ -1412,8 +1467,8 @@ i18n_case("the link tag dropped from a German value", lambda r: publish(r, chang
 i18n_case("the German page hand-edited", lambda r: (publish(r), edit(r, "de/index.html", "<h1>", "<h1>x ")), True)
 i18n_case("the English page loses its hreflang once German is published", lambda r: (publish(r), edit(
     r, "index.html", '<link rel="alternate" hreflang="de" href="https://sortinggeography.com/de/">', "")), True)
-i18n_case("the sitemap loses /de/", lambda r: (publish(r), edit(
-    r, "sitemap.xml", "  <url><loc>https://sortinggeography.com/de/</loc></url>\n", "")), True)
+i18n_case("the sitemap loses /de/", lambda r: (publish(r), drop_sitemap_url(
+    r, "https://sortinggeography.com/de/")), True)
 i18n_case("a French page on disk, French not published", lambda r: ((r / "fr").mkdir(), (r / "fr/index.html").write_text(
     '<!doctype html><html lang="fr"><body><h1>x</h1></body></html>')), True)
 i18n_case("German published but its ARB missing", lambda r: (r / "src/site_languages.json").write_text(
@@ -2013,8 +2068,8 @@ l_case("L1: hreflang to a page that does not exist here", lambda r: (publish(r),
     '<link rel="alternate" hreflang="de" href="https://sortinggeography.com/de/">',
     '<link rel="alternate" hreflang="de" href="https://sortinggeography.com/de/nope/">')), True)
 l_case("L2: the sitemap lists exactly the served pages, /de/support/ included", lambda r: publish(r), False, sitemap_exact)
-l_case("L2: /de/support/ dropped from the sitemap", lambda r: (publish(r), edit(r, "sitemap.xml",
-    "  <url><loc>https://sortinggeography.com/de/support/</loc></url>\n", "")), True)
+l_case("L2: /de/support/ dropped from the sitemap", lambda r: (publish(r), drop_sitemap_url(
+    r, "https://sortinggeography.com/de/support/")), True)
 
 
 # Story 6.17: what the privacy page says in each state (the drafted sentences, word for word).

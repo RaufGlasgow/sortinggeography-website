@@ -3,17 +3,15 @@
 
 Includes only served HTML pages (excluding .assetsignore entries, held site
 languages, non-canonical language privacy copies, and any page with a robots
-noindex meta tag). Each <url> carries <lastmod> equal to the file's last git
-commit date (`git log -1 --format=%cs -- <file>`).
+noindex meta tag). Does not emit <lastmod> (never depends on git history).
 
     python3 scripts/build_sitemap.py          # write sitemap.xml
-    python3 scripts/build_sitemap.py --check  # CI: sitemap matches served pages & dates
+    python3 scripts/build_sitemap.py --check  # CI: sitemap matches served pages
 """
 from __future__ import annotations
 
 import pathlib
 import re
-import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
@@ -38,7 +36,6 @@ NOINDEX_META = re.compile(
     r'<meta\b(?=[^>]*\bname\s*=\s*["\']robots["\'])(?=[^>]*\bcontent\s*=\s*["\'][^"\']*\bnoindex\b)[^>]*>',
     re.I,
 )
-ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def assetsignore_entries(root: pathlib.Path = ROOT) -> set[str]:
@@ -104,35 +101,19 @@ def indexable_pages(root: pathlib.Path = ROOT) -> list[str]:
     return sorted(found, key=sort_key)
 
 
-def lastmod_of(rel: str, git_root: pathlib.Path) -> str:
-    r = subprocess.run(
-        ["git", "-C", str(git_root), "log", "-1", "--format=%cs", "--", rel],
-        capture_output=True,
-        text=True,
-    )
-    if r.returncode != 0:
-        raise SystemExit(f"git log failed for {rel}: {r.stderr.strip()}")
-    date = r.stdout.strip()
-    if not ISO_DATE.fullmatch(date):
-        raise SystemExit(f"git log returned no commit date for {rel} (commit the file first)")
-    return date
-
-
-def render(root: pathlib.Path = ROOT, git_root: pathlib.Path | None = None) -> str:
-    groot = git_root if git_root is not None else root
+def render(root: pathlib.Path = ROOT) -> str:
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         f'<urlset xmlns="{SITEMAP_NS}">',
     ]
     for rel in indexable_pages(root):
         loc = url_of(rel)
-        lastmod = lastmod_of(rel, groot)
-        lines.append(f"  <url><loc>{loc}</loc><lastmod>{lastmod}</lastmod></url>")
+        lines.append(f"  <url><loc>{loc}</loc></url>")
     lines.append("</urlset>")
     return "\n".join(lines) + "\n"
 
 
-def check(root: pathlib.Path = ROOT, git_root: pathlib.Path | None = None) -> list[str]:
+def check(root: pathlib.Path = ROOT) -> list[str]:
     bad: list[str] = []
     sm_path = root / "sitemap.xml"
     if not sm_path.is_file():
@@ -151,7 +132,6 @@ def check(root: pathlib.Path = ROOT, git_root: pathlib.Path | None = None) -> li
         loc_el = url_el.find("s:loc", ns)
         lm_el = url_el.find("s:lastmod", ns)
         loc = (loc_el.text or "").strip() if loc_el is not None else ""
-        lm = (lm_el.text or "").strip() if lm_el is not None else ""
         if not loc.startswith(SITE + "/"):
             bad.append(f"sitemap.xml: invalid <loc> {loc!r}")
             continue
@@ -159,8 +139,8 @@ def check(root: pathlib.Path = ROOT, git_root: pathlib.Path | None = None) -> li
         first_seg = path_part.split("/", 1)[0] if path_part else ""
         if first_seg in held_langs:
             bad.append(f"sitemap.xml: lists held language URL {loc}")
-        if not ISO_DATE.fullmatch(lm):
-            bad.append(f"sitemap.xml: {loc} missing valid YYYY-MM-DD <lastmod> (got {lm!r})")
+        if lm_el is not None:
+            bad.append(f"sitemap.xml: {loc} must not carry <lastmod>")
 
     # Robots.txt consistency
     robots_path = root / "robots.txt"
@@ -169,15 +149,14 @@ def check(root: pathlib.Path = ROOT, git_root: pathlib.Path | None = None) -> li
         bad.append(f"robots.txt: missing {want_sitemap_line!r}")
 
     # Exact match against generated sitemap
-    groot = git_root if git_root is not None else (root if (root / ".git").exists() else ROOT)
-    expected = render(root, git_root=groot)
+    expected = render(root)
     if raw != expected:
         bad.append("sitemap.xml is stale or differs from served indexable pages; run scripts/build_sitemap.py")
     return bad
 
 
-def build(root: pathlib.Path = ROOT, git_root: pathlib.Path | None = None) -> None:
-    content = render(root, git_root=git_root)
+def build(root: pathlib.Path = ROOT) -> None:
+    content = render(root)
     sm_path = root / "sitemap.xml"
     if not sm_path.exists() or sm_path.read_text(encoding="utf-8") != content:
         sm_path.write_text(content, encoding="utf-8")
@@ -192,6 +171,6 @@ if __name__ == "__main__":
             for b in problems:
                 print("  " + b)
             sys.exit(1)
-        print(f"ok   sitemap.xml current ({len(indexable_pages())} URLs with git lastmod)")
+        print(f"ok   sitemap.xml current ({len(indexable_pages())} URLs)")
     else:
         build()

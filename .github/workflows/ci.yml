@@ -26,6 +26,9 @@ jobs:
     # A normal run takes well under a minute. Without a cap a hung step runs
     # for GitHub's default six hours.
     timeout-minutes: 10
+    env:
+      WRANGLER: npx --yes wrangler@4.74.0
+      WRANGLER_SEND_METRICS: 'false'
     steps:
       - uses: actions/checkout@v4
 
@@ -181,8 +184,20 @@ jobs:
       - name: CI tests the same wrangler version that deploys (Story 18.9c)
         run: python3 scripts/check_wrangler_pin.py
 
+      - name: Sitemap matches served indexable pages
+        run: python3 scripts/build_sitemap.py --check
+
+      - name: llms.txt matches facts, launch date and features
+        run: python3 scripts/build_llms.py --check
+
       - name: Every guard goes red when broken on purpose
         run: python3 scripts/test_checks.py
+
+      - name: Agent-readiness checks and mutation tests (robots, sitemap, llms, IndexNow, 404)
+        run: python3 scripts/test_agent_ready.py
+
+      - name: Entity JSON-LD, BreadcrumbList and share-image checks and mutation tests
+        run: python3 scripts/test_seo_entity.py
 
       - name: The worker and the countdown parse
         run: |
@@ -203,7 +218,7 @@ jobs:
       # The real worker (workerd + HTMLRewriter, local only: no account, no
       # deploy) serves every page; each must be its source minus its comments.
       - name: Every page as the real worker sends it (Story 18.9c)
-        env:
-          WRANGLER: npx --yes wrangler@4.74.0
-          WRANGLER_SEND_METRICS: 'false'
         run: node --test scripts/test_served.mjs
+
+      - name: Agent readiness as the real worker sends it (markdown, headers, 404, robots, llms)
+        run: node --test scripts/test_agent_ready.mjs
