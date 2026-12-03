@@ -127,5 +127,6 @@
   "howToPlayStep5Alt": "L'écran de Difficulté listant cinq niveaux de Débutant à Expert, avec Facile sélectionné et la progression vers Difficile et Expert.",
   "howToPlayStep6Title": "Découvre chaque nouveau pays",
   "howToPlayStep6Body": "Quand tu découvres un nouveau pays, sa fiche apparaît avec son emplacement sur la carte, sa capitale, sa population, sa superficie et un rang notable, comme 3e sur 194 pour le point le plus élevé. Appuie sur le drapeau d'un pays sur sa fiche ou après une révélation pour ouvrir sa page complète sur sortinggeography.com.",
-  "howToPlayStep6Alt": "Une fiche pays pour le Pakistan montrant son drapeau, son emplacement sur une carte du monde, sa capitale, sa population, sa superficie et son rang : 3e sur 194 pour le point le plus élevé."
+  "howToPlayStep6Alt": "Une fiche pays pour le Pakistan montrant son drapeau, son emplacement sur une carte du monde, sa capitale, sa population, sa superficie et son rang : 3e sur 194 pour le point le plus élevé.",
+  "exampleLabel": "Exemple tiré du jeu"
 }

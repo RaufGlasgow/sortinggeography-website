@@ -48,10 +48,6 @@
   "@heroLede": {
     "description": "Under the heading. Phones and tablets, Android before iOS (platform rule)."
   },
-  "exampleLabel": "Example from the game",
-  "@exampleLabel": {
-    "description": "Visible label above the static example board on the home page, making clear it is an example picture rather than a playable control."
-  },
   "exampleQuestion": "Which of these has the longest coastline?",
   "@exampleQuestion": {
     "description": "A sample question; the five country names below come from CLDR."
@@ -515,5 +511,9 @@
   "privacyEnglishNote": "This privacy policy is in English, and the English version is the one that applies.",
   "@privacyEnglishNote": {
     "description": "One line above the English policy on each language's privacy page (pm-release 2026-11-20)."
+  },
+  "exampleLabel": "Example from the game",
+  "@exampleLabel": {
+    "description": "Visible label above the static example board on the home page, making clear it is an example picture rather than a playable control."
   }
 }

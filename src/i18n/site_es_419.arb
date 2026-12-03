@@ -127,5 +127,6 @@
   "howToPlayStep5Alt": "La pantalla de Dificultad enumerando cinco niveles desde Principiante hasta Experto, con Fácil seleccionado y el progreso hacia Difícil y Experto.",
   "howToPlayStep6Title": "Aprende sobre cada país nuevo",
   "howToPlayStep6Body": "Cuando encuentras un país nuevo, aparece su tarjeta con su ubicación en el mapa, capital, población, área terrestre y un puesto destacado, como 3.º de 194 en punto más alto. Toca la bandera de un país en su tarjeta o después de revelar los resultados para abrir su página completa en sortinggeography.com.",
-  "howToPlayStep6Alt": "Una tarjeta de país de Pakistán que muestra su bandera, ubicación en un mapa mundial, capital, población, área terrestre y su puesto: 3.º de 194 en punto más alto."
+  "howToPlayStep6Alt": "Una tarjeta de país de Pakistán que muestra su bandera, ubicación en un mapa mundial, capital, población, área terrestre y su puesto: 3.º de 194 en punto más alto.",
+  "exampleLabel": "Ejemplo del juego"
 }
