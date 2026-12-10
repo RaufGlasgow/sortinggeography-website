@@ -193,7 +193,7 @@ function form(fields) {
 }
 
 test('signup: stored by the real worker; cross-site refused; the rate limit bites; unsigned unsubscribe refused', async () => {
-  const first = await post('/api/subscribe', form({ email: 'served-test@example.com', lang: 'en' }));
+  const first = await post('/api/subscribe', form({ email: 'served-test@example.com', lang: 'en' }), { Origin: 'https://sortinggeography.com' });
   assert.equal(first.status, 200);
   assert.equal((await first.json()).success, true);
   assert.equal(first.headers.get('Access-Control-Allow-Origin'), null);
@@ -202,7 +202,7 @@ test('signup: stored by the real worker; cross-site refused; the rate limit bite
     { 'Content-Type': 'application/x-www-form-urlencoded' });
   assert.equal(un.status, 403, 'no valid token: nothing deleted');
   const codes = [];
-  for (let i = 0; i < 8; i += 1) codes.push((await post('/api/subscribe', form({ email: `burst${i}@example.com` }))).status);
+  for (let i = 0; i < 8; i += 1) codes.push((await post('/api/subscribe', form({ email: `burst${i}@example.com` }), { Origin: 'https://sortinggeography.com' })).status);
   assert.ok(codes.includes(429), `the SUBSCRIBE_LIMIT binding refuses a burst: ${codes}`);
   assert.equal((await post('/api/send-welcome-backlog', new FormData())).status, 401, 'no EXPORT_SECRET in dev');
 });

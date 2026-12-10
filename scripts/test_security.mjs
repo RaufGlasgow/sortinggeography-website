@@ -67,7 +67,7 @@ for (const [name, method, path, headers] of ROUTES) {
 test('a signup POST (the JSON answer) carries every header', async () => {
   const body = new FormData();
   body.set('email', 'x@example.com');
-  const res = await worker.fetch(new Request(`${ORIGIN}/api/subscribe`, { method: 'POST', body }), env(), ctx());
+  const res = await worker.fetch(new Request(`${ORIGIN}/api/subscribe`, { method: 'POST', body, headers: { Origin: ORIGIN } }), env(), ctx());
   assert.equal(res.status, 200);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) assert.equal(res.headers.get(k), v, k);
 });
@@ -257,5 +257,17 @@ test('every font file we serve is under fonts/ beside its OFL licence', () => {
     }
     assert.ok(lic !== null, `${f}: no OFL.txt in its folder or above it below fonts/`);
     assert.match(lic, /SIL Open Font License, Version 1\.1/, `${f}: its OFL.txt is not the OFL`);
+  }
+});
+
+// ---- security fix B4 (2026-11-23 audit) ---------------------------------------
+test('local secret files are excluded from deploy (.assetsignore) and git (.gitignore) (B4)', () => {
+  const assetsIgnore = new Set(readFileSync(new URL('.assetsignore', SITE), 'utf8').split('\n').map((l) => l.trim()).filter(Boolean));
+  for (const entry of ['.dev.vars', '.env', '.env.*', '.gitignore']) {
+    assert.ok(assetsIgnore.has(entry), `.assetsignore must list ${entry}`);
+  }
+  const gitIgnore = new Set(readFileSync(new URL('.gitignore', SITE), 'utf8').split('\n').map((l) => l.trim()).filter(Boolean));
+  for (const entry of ['.dev.vars', '.env*']) {
+    assert.ok(gitIgnore.has(entry), `.gitignore must list ${entry}`);
   }
 });

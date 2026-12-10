@@ -1,6 +1,9 @@
 .git
 .github
 .gitignore
+.dev.vars
+.env
+.env.*
 .neon-test.sh
 .wrangler
 node_modules

@@ -62,8 +62,10 @@ function ctx() {
 async function subscribe(env, fields, headers = {}) {
   const body = new FormData();
   for (const [k, v] of Object.entries(fields)) body.set(k, v);
+  const h = { Origin: SITE, ...headers };
+  if (h.Origin === null) delete h.Origin;
   const c = ctx();
-  const res = await worker.fetch(new Request(`${SITE}/api/subscribe`, { method: 'POST', body, headers }), env, c);
+  const res = await worker.fetch(new Request(`${SITE}/api/subscribe`, { method: 'POST', body, headers: h }), env, c);
   await Promise.all(c.jobs);
   return res;
 }
@@ -402,7 +404,7 @@ test('the counter is dated, expires, and is never a signup (export and backlog s
   assert.equal(env.LAUNCH_EMAILS.m.get(today), '1');
   const [, opts] = env.LAUNCH_EMAILS.puts.find(([k]) => k === today);
   assert.ok(opts && opts.expirationTtl > 0 && opts.expirationTtl <= 3 * 86400);
-  const csv = await (await worker.fetch(new Request(`${SITE}/api/export-emails?key=s`), env, ctx())).text();
+  const csv = await (await worker.fetch(new Request(`${SITE}/api/export-emails`, { headers: { Authorization: 'Bearer s' } }), env, ctx())).text();
   assert.equal(csv.trim().split('\n').length, 2, 'header + the one signup, no counter row');
   assert.deepEqual(await (await backlog(env, { key: 's' })).json(),
     { dryRun: true, waiting: 0, givenUp: 0, dailyCap: DEFAULT_DAILY_SEND_CAP });
@@ -496,4 +498,70 @@ test('the default pause is about 0.6 s, and a bad setting means the default', ()
 test('wrangler.toml does not turn the pause off', () => {
   const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
   assert.doesNotMatch(toml, /^BACKLOG_PAUSE_MS\s*=/m, 'the deployed worker uses the default pause');
+});
+
+// ---- security fixes B1-B3 (2026-11-23 audit) ----------------------------------
+test('export neutralises CSV formula cells (=, +, -, @, tab, CR) with a leading quote (B1)', async () => {
+  const kv = fakeKV({
+    '=1+1@a.bc': { email: '=1+1@a.bc', timestamp: '2026-12-10T00:00:00.000Z', source: '=CMD("x"),y' },
+    '+a@b.cd': { email: '+a@b.cd', timestamp: '2026-12-10T00:00:00.000Z', source: '-2+3' },
+    '@a@b.cd': { email: '@a@b.cd', timestamp: '2026-12-10T00:00:00.000Z', source: '\t=1' },
+    'ok@b.cd': { email: 'ok@b.cd', timestamp: '2026-12-10T00:00:00.000Z', source: '\r=1' },
+  });
+  const env = envWith({ LAUNCH_EMAILS: kv, EXPORT_SECRET: 's' });
+  const res = await worker.fetch(new Request(`${SITE}/api/export-emails`, {
+    headers: { Authorization: 'Bearer s' },
+  }), env, ctx());
+  assert.equal(res.status, 200);
+  const csv = await res.text();
+  assert.ok(csv.includes("'=1+1@a.bc,2026-12-10T00:00:00.000Z,\"'=CMD(\"\"x\"\"),y\""), `unexpected CSV:\n${csv}`);
+  assert.ok(csv.includes("'+a@b.cd,2026-12-10T00:00:00.000Z,'-2+3"), `unexpected CSV:\n${csv}`);
+  assert.ok(csv.includes("'@a@b.cd,2026-12-10T00:00:00.000Z,'\t=1"), `unexpected CSV:\n${csv}`);
+  assert.ok(csv.includes("ok@b.cd,2026-12-10T00:00:00.000Z,\"'\r=1\""), `unexpected CSV:\n${csv}`);
+});
+
+test('signup keeps Referer only from our own origins; anything else is stored as direct (B1)', async () => {
+  const env = envWith();
+  const cases = [
+    ['own1@example.com', 'https://sortinggeography.com/countries/de/', 'https://sortinggeography.com/countries/de/'],
+    ['own2@example.com', 'https://www.sortinggeography.com/', 'https://www.sortinggeography.com/'],
+    ['evil1@example.com', 'https://evil.example/page', 'direct'],
+    ['evil2@example.com', '=HYPERLINK("https://evil.example")', 'direct'],
+    ['evil3@example.com', 'https://sortinggeography.com.evil.example/', 'direct'],
+    ['none@example.com', null, 'direct'],
+  ];
+  for (const [email, referer, expected] of cases) {
+    const headers = { Origin: SITE };
+    if (referer !== null) headers.Referer = referer;
+    const res = await subscribe(env, { email }, headers);
+    assert.equal(res.status, 200);
+    assert.equal(JSON.parse(env.LAUNCH_EMAILS.m.get(email)).source, expected, `referer=${referer}`);
+  }
+});
+
+test('export accepts Authorization: Bearer secret only; refuses ?key=, missing/wrong header, and unset secret (B2)', async () => {
+  const kv = fakeKV({ 'a@example.com': { email: 'a@example.com', timestamp: '2026-12-10T00:00:00.000Z', source: 'direct' } });
+  const env = envWith({ LAUNCH_EMAILS: kv, EXPORT_SECRET: 'top-secret' });
+  assert.equal((await worker.fetch(new Request(`${SITE}/api/export-emails?key=top-secret`), env, ctx())).status, 401);
+  assert.equal((await worker.fetch(new Request(`${SITE}/api/export-emails`), env, ctx())).status, 401);
+  assert.equal((await worker.fetch(new Request(`${SITE}/api/export-emails`, { headers: { Authorization: 'top-secret' } }), env, ctx())).status, 401);
+  assert.equal((await worker.fetch(new Request(`${SITE}/api/export-emails`, { headers: { Authorization: 'Bearer wrong' } }), env, ctx())).status, 401);
+  assert.equal((await worker.fetch(new Request(`${SITE}/api/export-emails`, { headers: { Authorization: 'Bearer top-secreX' } }), env, ctx())).status, 401);
+  assert.equal((await worker.fetch(new Request(`${SITE}/api/export-emails`, { headers: { Authorization: 'Bearer top-secret' } }),
+    { ...env, EXPORT_SECRET: undefined }, ctx())).status, 401);
+  const ok = await worker.fetch(new Request(`${SITE}/api/export-emails`, { headers: { Authorization: 'Bearer top-secret' } }), env, ctx());
+  assert.equal(ok.status, 200);
+  assert.ok((await ok.text()).includes('a@example.com'));
+});
+
+test('a signup with NO Origin header is refused with 403 and stores nothing (B3)', async () => {
+  const env = envWith({ RESEND_API_KEY: 'k' });
+  const body = new FormData();
+  body.set('email', 'scripted@example.com');
+  const c = ctx();
+  const res = await worker.fetch(new Request(`${SITE}/api/subscribe`, { method: 'POST', body }), env, c);
+  await Promise.all(c.jobs);
+  assert.equal(res.status, 403);
+  assert.equal(env.LAUNCH_EMAILS.m.size, 0);
+  assert.equal(sent.length, 0);
 });

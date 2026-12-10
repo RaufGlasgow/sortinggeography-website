@@ -55,7 +55,7 @@ HTML is served straight from here and the Worker only handles the few dynamic pa
 | --- | --- |
 | `/api/subscribe` | POST an email to the launch list (KV `LAUNCH_EMAILS`), and send the confirmation through Resend |
 | `/api/unsubscribe?email=` | GET; **deletes** the address rather than flagging it |
-| `/api/export-emails?key=` | GET the list as CSV; requires `EXPORT_SECRET` |
+| `/api/export-emails` | GET the list as CSV; requires `Authorization: Bearer <EXPORT_SECRET>` |
 | `/index.html` | 301 to `/`, so Google never sees two URLs for one page |
 
 The welcome email goes through **Resend**, the same provider the Sorting History site

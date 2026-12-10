@@ -103,7 +103,7 @@ async function route(request, env, ctx) {
 
 // The signup (18.5 review E1). Before the Resend key goes in, the route must
 // not let anyone use hello@ to mail an inbox over and over:
-//   - a cross-site Origin is refused (our form posts from our own pages);
+//   - a missing or cross-site Origin is refused (our form posts from our own pages);
 //   - SUBSCRIBE_LIMIT (wrangler.toml [[ratelimits]]) caps signups per IP;
 //     without the binding the route refuses, rather than running unguarded;
 //   - an address already on the list keeps its record and is sent nothing.
@@ -114,7 +114,7 @@ const ON_LIST = JSON.stringify({ success: true, message: 'You are on the list. C
 
 async function handleSubscribe(request, env, ctx) {
   const origin = request.headers.get('Origin');
-  if (origin && !OWN_ORIGINS.has(origin)) {
+  if (!origin || !OWN_ORIGINS.has(origin)) {
     return new Response(JSON.stringify({ success: false, error: 'Not allowed.' }), { status: 403, headers: JSON_HEADERS });
   }
   if (!env.SUBSCRIBE_LIMIT) {
@@ -150,13 +150,15 @@ async function handleSubscribe(request, env, ctx) {
 
     // Exactly what privacy/index.html says is kept (18.5 review E3); the
     // welcome's date or failed tries are added by src/mail.js.
+    const rawReferer = request.headers.get('Referer') || '';
+    const source = /^https:\/\/(?:www\.)?sortinggeography\.com(?:$|[/?#])/.test(rawReferer) ? rawReferer : 'direct';
     await env.LAUNCH_EMAILS.put(
       email,
       JSON.stringify({
         email,
         lang,
         timestamp: new Date().toISOString(),
-        source: request.headers.get('Referer') || 'direct',
+        source,
       }),
     );
 
@@ -231,13 +233,20 @@ function unsubscribePage(message, success, confirmAction = null) {
 </body></html>`;
 }
 
+function secretsEqual(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0; // constant time over equal lengths
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
 async function handleExport(request, env) {
-  const url = new URL(request.url);
-  const key = url.searchParams.get('key');
+  const auth = request.headers.get('Authorization') || '';
+  const key = auth.startsWith('Bearer ') ? auth.slice('Bearer '.length) : '';
 
   // A missing secret must FAIL, never wave the request through — an unset
   // EXPORT_SECRET would otherwise match a missing key and publish the list.
-  if (!env.EXPORT_SECRET || !key || key !== env.EXPORT_SECRET) {
+  if (!env.EXPORT_SECRET || !secretsEqual(key, env.EXPORT_SECRET)) {
     return new Response('Unauthorized', { status: 401 });
   }
 
@@ -280,8 +289,9 @@ async function handleExport(request, env) {
 
 function escapeCSV(value) {
   if (value == null) return '';
-  const str = String(value);
-  return /[",\n]/.test(str) ? '"' + str.replace(/"/g, '""') + '"' : str;
+  const raw = String(value);
+  const str = /^[=+\-@\t\r]/.test(raw) ? "'" + raw : raw;
+  return /[",\r\n]/.test(str) ? '"' + str.replace(/"/g, '""') + '"' : str;
 }
 
 function isValidEmail(email) {

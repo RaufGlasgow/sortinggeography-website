@@ -14,7 +14,7 @@ Ra'uf asked whether there was a saved process from Sorting History. **There is**
 |---|---|
 | KV namespace named `LAUNCH_EMAILS`, key = email, value = JSON metadata | **carried over** |
 | `/api/subscribe` validates, stores, returns JSON; duplicates are idempotent 200s | **carried over** |
-| `/api/export-emails?key=` behind a secret, returns CSV | **carried over** |
+| `/api/export-emails` behind a secret (`Authorization: Bearer`), returns CSV | **carried over** (secret moved from `?key=` to header) |
 | Free-tier headroom: KV 1,000 writes/day, 100,000 reads/day, 1 GB; Workers 100,000 req/day | **carried over** — a pre-launch list will never approach it |
 | Rollback: revert the form to a mailto link | **carried over** |
 | **Cloudflare PAGES Functions, `wrangler pages dev`, "bind KV to Pages project"** | **STALE.** The Sorting History site has since migrated to a **Worker with static assets** (`main = "src/worker.js"` + `[assets]`), which is what this repo mirrors. Following the saved spec literally would build the previous architecture. |
@@ -197,8 +197,8 @@ curl -s -X POST https://sortinggeography.com/api/subscribe \
 wrangler kv key list --binding LAUNCH_EMAILS | head
 
 # the export refuses a wrong key, and works with the right one
-curl -sI 'https://sortinggeography.com/api/export-emails?key=wrong' | head -1   # expect 401
-curl -s  "https://sortinggeography.com/api/export-emails?key=$EXPORT_SECRET" | head -3
+curl -sI -H 'Authorization: Bearer wrong' https://sortinggeography.com/api/export-emails | head -1   # expect 401
+curl -s  -H "Authorization: Bearer $EXPORT_SECRET" https://sortinggeography.com/api/export-emails | head -3
 
 # a link without the right signature is refused, and deletes nothing
 curl -s -o /dev/null -w '%{http_code}\n' -X POST \
