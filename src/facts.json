@@ -2,8 +2,24 @@
   "dataset_version": "v096",
   "axes": 184,
   "countries": 195,
-  "languages": ["en"],
+  "languages": [
+    "en",
+    "de",
+    "nl",
+    "pt-PT",
+    "es-419",
+    "fr",
+    "ja",
+    "it",
+    "ru"
+  ],
   "pt_highest_point_m": 2351,
-  "coastline_example_order": ["CA", "ID", "JP", "NO", "CL"],
+  "coastline_example_order": [
+    "CA",
+    "ID",
+    "JP",
+    "NO",
+    "CL"
+  ],
   "coastline_example_leader": "JP"
 }
