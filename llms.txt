@@ -7,7 +7,7 @@ Sorting Geography is a free geography game for phones and tablets on Android and
 - Scope: 184 questions across 195 countries (dataset v096), in English.
 - Modes: Endless play across five difficulty levels (Beginner to Expert) and a Daily quiz (one shared puzzle per day for everyone, ad-free).
 - Price and access: Free on Android and iOS, works offline, no account or sign-in required. Endless play shows occasional non-personalised ads between puzzles; the Daily never shows ads.
-- Launch: 10 December 2026, 09:00 in Lisbon (09:00 UTC).
+- Launch: any day now, once the app stores approve it (no date set yet).
 
 ## Pages
 

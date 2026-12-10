@@ -75,6 +75,17 @@ def release_ms(root: pathlib.Path = ROOT) -> int:
     return int(m.group(1))
 
 
+def date_known(root: pathlib.Path = ROOT) -> bool:
+    """False while the stores have not approved the game (Ra'uf 2026-12-10):
+    the pre-launch lines then say "Coming any day", with no date, time or
+    countdown, because RELEASE_UTC_MS is only a parked placeholder."""
+    text = (root / "src" / "launch.js").read_text(encoding="utf-8")
+    m = re.search(r"export const RELEASE_DATE_KNOWN = (true|false);", text)
+    if not m:
+        raise SystemExit("src/launch.js: no `export const RELEASE_DATE_KNOWN = true|false;` line")
+    return m.group(1) == "true"
+
+
 def moment(ms: int) -> datetime:
     return datetime.fromtimestamp(ms / 1000, tz=timezone.utc)
 
@@ -136,7 +147,7 @@ def _end_period(text: str, lang: str = "en") -> str:
 
 
 def regions(ms: int, stores=STORES, lang: str = "en", root: pathlib.Path = ROOT,
-            root_prefix: str | None = None) -> dict[str, str]:
+            root_prefix: str | None = None, known: bool | None = None) -> dict[str, str]:
     """name -> generated HTML, in the page's language (Story 18.4). Every launch
     word comes from src/i18n/site_<lang>.arb; dates and times from CLDR."""
     s = site_i18n.strings(lang, root)
@@ -152,18 +163,32 @@ def regions(ms: int, stores=STORES, lang: str = "en", root: pathlib.Path = ROOT,
     f = site_i18n.fill
     out_line = f(s["launchOutNowOn"], platforms=plat) if linked else s["launchOutNow"]
     out_text = _end_period(out_line, lang)
+    known = date_known(root) if known is None else known
+    if known:
+        chip_pre = f(s["launchChip"], date=c["chip"])
+        date_line = f(s["launchDateLine"], platforms=plat, date=c["date"])
+        # The timer is decoration: hidden until countdown.js runs, and
+        # hidden from screen readers, which read the sentence above.
+        hero_pre = (f'<p class="launch-date">{e(date_line)}</p>'
+                    f'<p class="launch-time">{e(f(s["launchTimeLine"], lisbon=c["lisbon"], utc=c["utc"]))}</p>'
+                    f'<div class="countdown" data-release="{ms}" hidden aria-hidden="true">{tiles}</div>')
+        press_pre = f(s["pressReleasePre"], date=c["date"], lisbon=c["lisbon"], utc=c["utc"])
+        when_pre = f(s["whenPre"], platforms=plat, date=c["date"])
+    else:
+        # Date not known yet (Ra'uf 2026-12-10): no date, no time, no countdown.
+        chip_pre = s["launchChipSoon"]
+        date_line = f(s["launchDateLineSoon"], platforms=plat)
+        hero_pre = f'<p class="launch-date">{e(date_line)}</p>'
+        press_pre = s["pressReleasePreSoon"]
+        when_pre = f(s["whenPreSoon"], platforms=plat)
     return {
-        "hero-chip": (f'<span class="tag only-pre">{e(f(s["launchChip"], date=c["chip"]))}</span>'
+        "hero-chip": (f'<span class="tag only-pre">{e(chip_pre)}</span>'
                       f'<span class="tag only-post">{e(s["launchOutNow"])}</span>'),
         "hero-countdown": (
             '<div class="launch">'
             '<div class="only-pre">'
             # Platforms first, as the When? line (Ra'uf 2026-11-20).
-            f'<p class="launch-date">{e(f(s["launchDateLine"], platforms=plat, date=c["date"]))}</p>'
-            f'<p class="launch-time">{e(f(s["launchTimeLine"], lisbon=c["lisbon"], utc=c["utc"]))}</p>'
-            # The timer is decoration: hidden until countdown.js runs, and
-            # hidden from screen readers, which read the sentence above.
-            f'<div class="countdown" data-release="{ms}" hidden aria-hidden="true">{tiles}</div>'
+            f'{hero_pre}'
             '</div>'
             '<div class="only-post">'
             f'<p class="launch-date">{e(out_text)}</p>'
@@ -171,17 +196,17 @@ def regions(ms: int, stores=STORES, lang: str = "en", root: pathlib.Path = ROOT,
             '</div>'
             '</div>'),
         "press-release": (
-            f'<span class="only-pre">{e(f(s["pressReleasePre"], date=c["date"], lisbon=c["lisbon"], utc=c["utc"]))}</span>'
+            f'<span class="only-pre">{e(press_pre)}</span>'
             f'<span class="only-post">{e(f(s["pressReleasePostOn"], platforms=plat, date=c["date"]) if linked else f(s["pressReleasePost"], date=c["date"]))}</span>'),
         "when": (
             f'<h2 class="only-pre">{e(s["whenTitlePre"])}</h2><h2 class="only-post">{e(s["whenTitlePost"])}</h2>'
             # Ra'uf's pick 2026-11-20, "Platforms first", word for word.
-            f'<p class="only-pre">{e(f(s["whenPre"], platforms=plat, date=c["date"]))}</p>'
+            f'<p class="only-pre">{e(when_pre)}</p>'
             f'<p class="only-post">{e(f(s["whenPostOn"], platforms=plat) if linked else s["whenPost"])}</p>'),
         "sheet-play": (
             '<div class="launch a-play-ls">'
             '<div class="only-pre">'
-            f'<p class="a-cd-line">{e(f(s["launchDateLine"], platforms=plat, date=c["date"]))}</p>'
+            f'<p class="a-cd-line">{e(date_line)}</p>'
             f'<p class="a-play-cta"><a class="btn btn-sm" href="{rp}#notify">{e(s["navGetNotified"])}</a></p>'
             '</div>'
             '<div class="only-post">'
@@ -492,6 +517,7 @@ if __name__ == "__main__":
             for b in problems:
                 print("  " + b)
             sys.exit(1)
-        print(f"ok   launch regions current; release {moment(release_ms()).isoformat()}")
+        print(f"ok   launch regions current; release {moment(release_ms()).isoformat()}"
+              + ("" if date_known() else " (date NOT known: pages say 'Coming any day')"))
     else:
         build()

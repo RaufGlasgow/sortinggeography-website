@@ -37,6 +37,12 @@ import subprocess  # noqa: E402
 
 RELEASE = build_launch.release_ms(ROOT)
 EARLY = RELEASE - 30 * build_launch.DAY_MS        # a month before: store-link rule asleep
+# Every date payload below comes FROM the constant, so moving the release (or
+# parking it while the date is not known, Ra'uf 2026-12-10) never breaks a test.
+_LIS = build_launch.moment(RELEASE).astimezone(build_launch.ZoneInfo("Europe/Lisbon"))
+DATE = build_launch.date_text(RELEASE)                       # e.g. 10 December 2026
+DATE_US_TH = f"{_LIS.strftime('%B')} {_LIS.day}th"           # e.g. December 10th
+DATE_ISO = _LIS.strftime("%Y-%m-%d")                         # e.g. 2026-12-10
 failures: list[str] = []
 
 
@@ -203,11 +209,11 @@ BOTH_LINKED = list(build_launch.STORES)
 ONE_UNLINKED = [build_launch.STORES[0], ("apple", "App Store", None)]
 
 launch_case("the site as committed", False)
-launch_case("hand-typed date in a paragraph", True, add_para("Out on 10 December 2026."))
-launch_case("hand-typed 'December 10th'", True, add_para("Arrives December 10th."))
+launch_case("hand-typed date in a paragraph", True, add_para(f"Out on {DATE}."))
+launch_case("hand-typed 'December 10th'", True, add_para(f"Arrives {DATE_US_TH}."))
 launch_case("ISO date in JSON-LD", True, lambda r: edit(
     r, "index.html", "</head>",
-    '<script type="application/ld+json">{"datePublished":"2026-12-10"}</script>\n</head>'))
+    '<script type="application/ld+json">{"datePublished":"' + DATE_ISO + '"}</script>\n</head>'))
 launch_case("'Out now' in an Open Graph tag", True, lambda r: edit(
     r, "index.html", '<meta property="og:type"',
     '<meta property="og:title" content="Sorting Geography: out now">\n<meta property="og:type"'))
@@ -660,7 +666,7 @@ feature_case("facts.json moved, pages not rebuilt", True, lambda r: (r / "src/fa
 feature_case("press facts region deleted", True, lambda r: edit(
     r, "press/index.html", "<!-- feature:press-facts -->", "<!-- gone -->"))
 launch_case("press release line typed by hand", True, lambda r: edit(
-    r, "press/index.html", "<!-- launch:press-release -->", "10 December 2026 <!-- launch:press-release -->"))
+    r, "press/index.html", "<!-- launch:press-release -->", f"{DATE} <!-- launch:press-release -->"))
 store_case("press page loses its contact", True, lambda r: edit(
     r, "press/index.html", 'href="mailto:support@sortinggeography.com?subject=Press"', 'href="mailto:x@example.com"'))
 store_case("terms page deleted", True, lambda r: (r / "terms/index.html").unlink())
@@ -1328,13 +1334,22 @@ built_link_case("an angle bracket in a link is escaped when built", "https://g/<
 
 
 # Ra'uf's pick 2026-11-20 ("Platforms first"), word for word in the When? line.
-RAUF_WHEN = "The same game for Android and iOS, on phones and tablets. It launches on 10 December 2026."
-when_text = build_launch.regions(RELEASE)["when"]
-ok = RAUF_WHEN in when_text and build_launch.regions(RELEASE)["hero-countdown"].find(
-    "The same game for Android and iOS. It launches on 10 December 2026.") != -1
+RAUF_WHEN = f"The same game for Android and iOS, on phones and tablets. It launches on {DATE}."
+when_text = build_launch.regions(RELEASE, known=True)["when"]
+ok = RAUF_WHEN in when_text and build_launch.regions(RELEASE, known=True)["hero-countdown"].find(
+    f"The same game for Android and iOS. It launches on {DATE}.") != -1
 print(f"{'ok  ' if ok else 'FAIL'} launch   {'green' if ok else 'red  '} Ra'uf's platforms-first wording, word for word")
 if not ok:
     failures.append("launch: Ra'uf's platforms-first wording")
+
+# Date not known (Ra'uf 2026-12-10: "coming any day"): no date, no time, no countdown.
+_soon = build_launch.regions(RELEASE, known=False)
+ok = ("Coming any day now." in _soon["hero-countdown"] and "Coming any day now." in _soon["when"]
+      and "data-release" not in _soon["hero-countdown"] and DATE not in _soon["hero-countdown"].split('only-post')[0]
+      and "Coming any day" in _soon["hero-chip"].split('only-post')[0])
+print(f"{'ok  ' if ok else 'FAIL'} launch   {'green' if ok else 'red  '} date not known: 'Coming any day', no date or countdown")
+if not ok:
+    failures.append("launch: date-not-known wording")
 
 
 # ---- 18.4: every game language on the site ---------------------------------------
@@ -1416,7 +1431,13 @@ def de_page_right(root):
     de = (root / "de/index.html").read_text()
     en = (root / "index.html").read_text()
     assert '<html lang="de">' in de
-    assert "10. Dezember 2026" in de, "the launch date in German, from CLDR"
+    if build_launch.date_known(root):
+        assert site_i18n.cldr("de", RELEASE)["date"] in de, "the launch date in German, from CLDR"
+    else:
+        # publish() fills German with stand-ins ("DE· " + English).
+        assert "DE· The same game for Android und iOS. Coming any day now." in de or "Coming any day now." in de, \
+            "the 'coming any day' line on the German page"
+        assert "data-release" not in de, "no countdown while the date is not known"
     assert "<li>Kanada</li>" in de, "country names from CLDR"
     assert 'href="../style.css"' in de and 'src="../countdown.js"' in de
     assert 'name="lang" value="de"' in de, "signups from /de/ are stored as de"
@@ -1806,14 +1827,14 @@ def assetsignore_countries_anchor_case():
 def ru_date_no_double_period_case():
     """Russian CLDR long date ends with 'г.'; substituting {date} before '.' must not produce 'г..'."""
     filled = site_i18n.fill("Выходит {date}.", date="10 декабря 2026 г.")
-    gen = build_launch.regions(RELEASE, lang="ru", root=ROOT)
+    gen = build_launch.regions(RELEASE, lang="ru", root=ROOT, known=True)
     ru_html = (ROOT / "ru/index.html").read_text(encoding="utf-8")
     ok = (
         filled == "Выходит 10 декабря 2026 г."
         and "г.." not in gen["hero-countdown"]
         and "г.." not in gen["when"]
         and "г.." not in gen["sheet-play"]
-        and "2026 г." in gen["hero-countdown"]
+        and f"{_LIS.year} г." in gen["hero-countdown"]
         and "г.." not in ru_html
     )
     print(f"{'ok  ' if ok else 'FAIL'} i18n     {'green' if ok else 'red  '} ru {{date}} substitution avoids doubled period ('г..')")

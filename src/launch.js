@@ -9,7 +9,15 @@
 //     pages; its --check mode fails CI when any page carries the date or a
 //     launch phrase it did not generate.
 // Change the moment here, run `python3 scripts/build_launch.py`, commit both.
-export const RELEASE_UTC_MS = 1796893200000;
+//
+// 2026-12-10 (Ra'uf): the stores had not approved the game by the planned
+// moment, so the date is NOT known. RELEASE_DATE_KNOWN = false makes every
+// "pre" line say "Coming any day" with no date, time or countdown, and
+// RELEASE_UTC_MS is parked far ahead (31 Dec 2027) so the site stays "pre".
+// When both stores are ready: set the real moment (or the current time to go
+// out at once), set RELEASE_DATE_KNOWN = true, rebuild, deploy.
+export const RELEASE_UTC_MS = 1830211200000;
+export const RELEASE_DATE_KNOWN = false;
 
 // "pre" before the moment, "out" from the moment itself onwards.
 export function launchState(nowMs) {

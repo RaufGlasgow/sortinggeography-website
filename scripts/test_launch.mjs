@@ -7,15 +7,18 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-import { RELEASE_UTC_MS, launchState } from '../src/launch.js';
+import { RELEASE_UTC_MS, RELEASE_DATE_KNOWN, launchState } from '../src/launch.js';
 import { serveAsset, stampLaunch, isCountryFromApp, rewriteCountryHref, serveMarkdown } from '../src/pages.js';
 
 const BEFORE = RELEASE_UTC_MS - 1;
 const AT = RELEASE_UTC_MS;
 const AFTER = RELEASE_UTC_MS + 60_000;
 
-test('the constant is 10 December 2026, 09:00 UTC', () => {
-  assert.equal(new Date(RELEASE_UTC_MS).toISOString(), '2026-12-10T09:00:00.000Z');
+test('the constant: 10 Dec 2026 09:00 UTC missed (stores not approved); parked at 31 Dec 2027 while the date is not known', () => {
+  // Ra'uf 2026-12-10: "coming any day". When the date is known again, set the
+  // real moment and RELEASE_DATE_KNOWN = true, and update this test.
+  assert.equal(RELEASE_DATE_KNOWN, false);
+  assert.equal(new Date(RELEASE_UTC_MS).toISOString(), '2027-12-31T00:00:00.000Z');
 });
 
 test('launchState: pre before, out at and after', () => {

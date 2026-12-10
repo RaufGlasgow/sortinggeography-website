@@ -288,6 +288,11 @@ run_case("sitemap", "sitemap carries unwanted <lastmod>", True, build_sitemap.ch
                         home_sitemap_line(r).replace("</url>", "<lastmod>2026-01-01</lastmod></url>")))
 
 # llms.txt mutations
+def _release_ms() -> int:
+    """The constant as committed, so this test survives a moved release."""
+    return int(re.search(r"export const RELEASE_UTC_MS = (\d+);", (ROOT / "src/launch.js").read_text(encoding="utf-8")).group(1))
+
+
 run_case("llms", "untouched copy", False, build_llms.check)
 run_case("llms", "llms.txt with a stale count (184 -> 999)", True, build_llms.check,
          lambda r: edit(r, "llms.txt", "184 questions", "999 questions"))
@@ -296,8 +301,12 @@ run_case("llms", "llms.txt with launch-dependent phrase (launch notification sig
 run_case("llms", "src/facts.json count changed without rebuilding llms.txt", True, build_llms.check,
          lambda r: edit(r, "src/facts.json", '"axes": 184', '"axes": 185'))
 run_case("llms", "src/launch.js date moved without rebuilding llms.txt", True, build_llms.check,
-         lambda r: edit(r, "src/launch.js", "RELEASE_UTC_MS = 1796893200000;",
-                        "RELEASE_UTC_MS = 1796979600000;"))
+         lambda r: edit(r, "src/launch.js", f"RELEASE_UTC_MS = {_release_ms()};",
+                        f"RELEASE_UTC_MS = {_release_ms() + 86_400_000};")
+         # While the date is not known llms.txt carries no date, so the
+         # mutation that must turn it red is the date becoming known.
+         if "RELEASE_DATE_KNOWN = true;" in (ROOT / "src/launch.js").read_text(encoding="utf-8")
+         else edit(r, "src/launch.js", "RELEASE_DATE_KNOWN = false;", "RELEASE_DATE_KNOWN = true;"))
 
 # IndexNow mutations
 run_case("indexnow", "untouched copy", False, check_indexnow)

@@ -62,7 +62,8 @@ def render(root: pathlib.Path = ROOT) -> str:
         f"- Scope: {facts['axes']} questions across {facts['countries']} countries (dataset {facts['dataset_version']}), in {langs}.",
         "- Modes: Endless play across five difficulty levels (Beginner to Expert) and a Daily quiz (one shared puzzle per day for everyone, ad-free).",
         f"- Price and access: {price_line}",
-        f"- Launch: {date_str}, {lisbon_time} in Lisbon ({utc_time} UTC).",
+        (f"- Launch: {date_str}, {lisbon_time} in Lisbon ({utc_time} UTC)." if build_launch.date_known(root)
+         else "- Launch: any day now, once the app stores approve it (no date set yet)."),
         "",
         "## Pages",
         "",

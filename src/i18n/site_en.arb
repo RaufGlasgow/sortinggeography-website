@@ -328,6 +328,22 @@
   "@pressReleasePostOn": {
     "description": "Press kit, after launch, both linked."
   },
+  "launchChipSoon": "Coming any day",
+  "@launchChipSoon": {
+    "description": "Hero chip while the release date is not known (Ra'uf 2026-12-10: 'coming any day')."
+  },
+  "launchDateLineSoon": "The same game for {platforms}. Coming any day now.",
+  "@launchDateLineSoon": {
+    "description": "Date line while the release date is not known. Platforms first; never a same-day promise."
+  },
+  "whenPreSoon": "The same game for {platforms}, on phones and tablets. Coming any day now.",
+  "@whenPreSoon": {
+    "description": "When? section while the release date is not known."
+  },
+  "pressReleasePreSoon": "Any day now, once the stores approve it",
+  "@pressReleasePreSoon": {
+    "description": "Press kit release row while the release date is not known."
+  },
   "supportPageTitle": "Support — Sorting Geography",
   "@supportPageTitle": {
     "description": "Browser tab title of the support page."
