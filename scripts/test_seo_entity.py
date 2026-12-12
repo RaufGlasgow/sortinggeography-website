@@ -101,6 +101,41 @@ def make_tiny_png(width: int, height: int) -> bytes:
     )
 
 
+HREFLANG_RE = re.compile(r'<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">')
+
+
+def _rel_from_url(href: str) -> str | None:
+    prefix = build_seo.SITE + "/"
+    if not href.startswith(prefix):
+        return None
+    path = href[len(prefix):]
+    if not path or path.endswith("/"):
+        return path + "index.html"
+    return path
+
+
+def fixture_pages() -> list[str]:
+    """SAMPLE_PAGES closed under every hreflang target they reference."""
+    seen: list[str] = []
+    seen_set: set[str] = set()
+    queue = list(SAMPLE_PAGES)
+    while queue:
+        rel = queue.pop(0)
+        if rel in seen_set:
+            continue
+        seen_set.add(rel)
+        seen.append(rel)
+        src = ROOT / rel
+        if not src.is_file():
+            continue
+        text = src.read_text(encoding="utf-8")
+        for _lang, href in HREFLANG_RE.findall(text):
+            target = _rel_from_url(href)
+            if target and target not in seen_set:
+                queue.append(target)
+    return seen
+
+
 def make_fixture(now_ms: int | None = None) -> pathlib.Path:
     """Copy a representative slice of the site (and the committed OG PNG) into a temp dir."""
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="sg-seo-entity-"))
@@ -114,7 +149,7 @@ def make_fixture(now_ms: int | None = None) -> pathlib.Path:
     shutil.copy2(ROOT / "src/facts.json", tmp / "src/facts.json")
     shutil.copy2(ROOT / "src/launch.js", tmp / "src/launch.js")
 
-    for rel in SAMPLE_PAGES:
+    for rel in fixture_pages():
         src = ROOT / rel
         if src.is_file():
             dst = tmp / rel
