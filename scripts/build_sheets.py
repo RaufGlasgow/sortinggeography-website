@@ -99,6 +99,16 @@ SHEET_NAME_OVERRIDES: dict[str, str] = {
 }
 
 
+
+_ASCII_WS = re.compile(r"[ \t\n\r\f\v]+")
+
+
+def _fold(s: str) -> str:
+    """Collapse runs of ordinary whitespace in parsed page text, keeping no-break spaces (U+00A0, U+202F).
+    They are part of the translated text itself (French space before ':', '1 000' in pt-PT/ru), and the
+    strings the checks compare against keep them; str.split() would turn them into plain spaces."""
+    return _ASCII_WS.sub(" ", s).strip()
+
 def country_in_prose(iso: str, cname: str, *, start: bool = False, lang: str = "en") -> str:
     """Return country name for running prose ('the United States' / 'The United States' in English; bare name otherwise)."""
     if lang == "en" and iso.upper() in COUNTRIES_WITH_THE:
@@ -3129,10 +3139,10 @@ class _SheetHTMLParser(HTMLParser):
             if self._in_subnav_depth == depth:
                 self._in_subnav_depth = None
             if self._in_h1 is not None and self._in_h1[0] == depth:
-                self.h1_text = " ".join("".join(self._in_h1[1]).split())
+                self.h1_text = _fold("".join(self._in_h1[1]))
                 self._in_h1 = None
             if self._in_h2 is not None and self._in_h2[0] == depth:
-                h2_txt = " ".join("".join(self._in_h2[1]).split())
+                h2_txt = _fold("".join(self._in_h2[1]))
                 if self._cur_section is not None and not self._cur_section[1]:
                     self._cur_section[1].append(h2_txt)
                     if not self._cur_section[3]:
@@ -3169,30 +3179,30 @@ class _SheetHTMLParser(HTMLParser):
             if self._mb_v_d == depth:
                 self._mb_v_d = None
             if self._in_meta_label is not None and self._in_meta_label[0] == depth:
-                self.meta_labels.append(" ".join("".join(self._in_meta_label[1]).split()))
+                self.meta_labels.append(_fold("".join(self._in_meta_label[1])))
                 self._in_meta_label = None
             if self._in_mapcap is not None and self._in_mapcap[0] == depth:
-                self.map_caption_text = " ".join("".join(self._in_mapcap[1]).split())
+                self.map_caption_text = _fold("".join(self._in_mapcap[1]))
                 self._in_mapcap = None
             if self._in_map_local_depth == depth:
                 self._in_map_local_depth = None
             if self._in_map_world_depth == depth:
                 self._in_map_world_depth = None
             if self._in_map_hint_local is not None and self._in_map_hint_local[0] == depth:
-                self.map_hint_local_text = " ".join("".join(self._in_map_hint_local[1]).split())
+                self.map_hint_local_text = _fold("".join(self._in_map_hint_local[1]))
                 self._in_map_hint_local = None
             if self._in_map_hint_world is not None and self._in_map_hint_world[0] == depth:
-                self.map_hint_world_text = " ".join("".join(self._in_map_hint_world[1]).split())
+                self.map_hint_world_text = _fold("".join(self._in_map_hint_world[1]))
                 self._in_map_hint_world = None
             if self._in_play_h3 is not None and self._in_play_h3[0] == depth:
-                self.play_h3_text = " ".join("".join(self._in_play_h3[1]).split())
+                self.play_h3_text = _fold("".join(self._in_play_h3[1]))
                 self._in_play_h3 = None
             if self._in_play_p is not None and self._in_play_p[0] == depth:
-                self.play_p_texts.append(" ".join("".join(self._in_play_p[1]).split()))
+                self.play_p_texts.append(_fold("".join(self._in_play_p[1])))
                 self._in_play_p = None
             if self._cur_nav_anchor is not None and self._cur_nav_anchor[0] == depth:
                 _, scopes, href, parts = self._cur_nav_anchor
-                txt = " ".join("".join(parts).split())
+                txt = _fold("".join(parts))
                 if "fromgame" in scopes:
                     self.fromgame_links.append((href, txt))
                 if "closing" in scopes:
@@ -3204,17 +3214,17 @@ class _SheetHTMLParser(HTMLParser):
                 self._cur_nav_anchor = None
             if self._cur_cnote is not None and self._cur_cnote[0] == depth:
                 _, rule_id, parts = self._cur_cnote
-                self.consistency_notes[rule_id] = " ".join("".join(parts).split())
+                self.consistency_notes[rule_id] = _fold("".join(parts))
                 self._cur_cnote = None
             if self._cur_fact is not None and self._cur_fact["depth"] == depth:
                 f = self._cur_fact
                 unit_raw = "".join(f["unit"])
                 val_clean = "".join(f["val"]).strip().replace("\u2212", "-")
-                rank_clean = " ".join("".join(f["rank"]).split())
+                rank_clean = _fold("".join(f["rank"]))
                 self.facts.append({
                     "ax": f["ax"],
-                    "name": " ".join("".join(f["name"]).split()),
-                    "src_text": " ".join("".join(f["src_text"]).split()),
+                    "name": _fold("".join(f["name"])),
+                    "src_text": _fold("".join(f["src_text"])),
                     "src_href": f["src_href"],
                     "val": val_clean,
                     "unit": unit_raw.strip(),
@@ -3227,19 +3237,20 @@ class _SheetHTMLParser(HTMLParser):
                 r = self._cur_mb_row
                 if self._cur_board is not None:
                     self._cur_board["rows"].append({
-                        "rank": " ".join("".join(r["rank"]).split()),
-                        "name": " ".join("".join(r["name"]).split()),
+                        "rank": _fold("".join(r["rank"])),
+                        "name": _fold("".join(r["name"])),
                         "val": "".join(r["val"]).strip().replace("\u2212", "-"),
                     })
                 self._cur_mb_row = None
             if self._cur_board is not None and self._cur_board["depth"] == depth:
                 b = self._cur_board
-                unit_clean = "".join(b["unit"]).replace("\xa0", " ").strip()
+                # An empty unit renders as "&nbsp;" (strip() removes it); inner no-break spaces ("1 000") are text.
+                unit_clean = "".join(b["unit"]).strip()
                 self.boards.append({
                     "ax": b["ax"],
-                    "title": " ".join("".join(b["title"]).split()),
+                    "title": _fold("".join(b["title"])),
                     "unit": unit_clean,
-                    "bsrc": " ".join("".join(b["bsrc"]).split()),
+                    "bsrc": _fold("".join(b["bsrc"])),
                     "rows": b["rows"],
                 })
                 self._cur_board = None
@@ -3308,15 +3319,15 @@ class _SheetHTMLParser(HTMLParser):
 
     @property
     def all_visible_text(self) -> str:
-        return " ".join("".join(self._all_visible_parts).split())
+        return _fold("".join(self._all_visible_parts))
 
     @property
     def main_visible_text(self) -> str:
-        return " ".join("".join(self._main_visible_parts).split())
+        return _fold("".join(self._main_visible_parts))
 
     @property
     def how_text(self) -> str:
-        return " ".join("".join(self._how_parts).split())
+        return _fold("".join(self._how_parts))
 
 
 @functools.lru_cache(maxsize=512)
