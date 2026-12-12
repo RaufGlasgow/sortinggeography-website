@@ -61,10 +61,6 @@
   "pressReleasePre": "{date}, {lisbon} em Lisboa, que é {utc} UTC",
   "pressReleasePost": "Já disponível, desde {date}",
   "pressReleasePostOn": "Já disponível para {platforms}, desde {date}",
-  "launchChipSoon": "Muito em breve",
-  "launchDateLineSoon": "O mesmo jogo para {platforms}. Sai nos próximos dias.",
-  "whenPreSoon": "O mesmo jogo para {platforms}, em telemóveis e tablets. Sai nos próximos dias.",
-  "pressReleasePreSoon": "Nos próximos dias, assim que as lojas o aprovarem",
   "supportPageTitle": "Suporte — Sorting Geography",
   "supportMetaDescription": "Ajuda com o Sorting Geography no Android e iOS: como nos contactar, como reportar um problema e respostas a perguntas comuns.",
   "supportTitle": "Suporte",
@@ -132,5 +128,9 @@
   "howToPlayStep6Title": "Aprende sobre cada novo país",
   "howToPlayStep6Body": "Quando encontras um novo país, aparece o seu cartão com a localização no mapa, capital, população, área terrestre e uma classificação de destaque, como 3.º de 194 para o ponto mais alto. Toca na bandeira de um país no seu cartão ou após a revelação para abrir a sua página completa em sortinggeography.com.",
   "howToPlayStep6Alt": "Um cartão de país para o Paquistão a mostrar a sua bandeira, localização num mapa do mundo, capital, população, área terrestre e a sua classificação: 3.º de 194 para o ponto mais alto.",
-  "exampleLabel": "Exemplo do jogo"
+  "exampleLabel": "Exemplo do jogo",
+  "launchChipSoon": "Está quase a chegar",
+  "launchDateLineSoon": "O mesmo jogo para {platforms}. Chega a qualquer momento.",
+  "whenPreSoon": "O mesmo jogo para {platforms}, em telemóveis e tablets. Chega a qualquer momento.",
+  "pressReleasePreSoon": "A qualquer momento, assim que as lojas o aprovarem"
 }

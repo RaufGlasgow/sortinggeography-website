@@ -10,7 +10,16 @@
     "it",
     "ru"
   ],
-  "served": [],
+  "served": [
+    "de",
+    "pt-PT",
+    "nl",
+    "es-419",
+    "fr",
+    "ja",
+    "it",
+    "ru"
+  ],
   "switch_labels": {
     "de": "Anonyme Nutzungsdaten teilen",
     "pt-PT": "Partilhar dados de utiliza\u00e7\u00e3o an\u00f3nimos",

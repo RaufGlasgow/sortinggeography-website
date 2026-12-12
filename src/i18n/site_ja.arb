@@ -61,10 +61,6 @@
   "pressReleasePre": "{date}、リスボン時間{lisbon}（{utc} UTC）",
   "pressReleasePost": "{date}より配信中",
   "pressReleasePostOn": "{date}より{platforms}にて配信中",
-  "launchChipSoon": "まもなく配信",
-  "launchDateLineSoon": "{platforms}向けに同じゲームを配信します。まもなく配信開始です。",
-  "whenPreSoon": "{platforms}向けの同じゲームを、スマートフォンとタブレットで。まもなく配信開始です。",
-  "pressReleasePreSoon": "まもなく配信（ストアの審査が終わりしだい）",
   "supportPageTitle": "サポート — Sorting Geography",
   "supportMetaDescription": "AndroidおよびiOS版Sorting Geographyのサポート：お問い合わせ方法、不具合の報告方法、よくある質問への回答を掲載しています。",
   "supportTitle": "サポート",
@@ -132,5 +128,9 @@
   "howToPlayStep6Title": "新しい国について学びましょう",
   "howToPlayStep6Body": "新しい国に出会うと、地図上の位置、首都、人口、陸地面積、そして「最高地点で194か国中3位」のような注目の順位が記載されたカードが表示されます。カード上の国旗、または正解表示後の国旗をタップすると、sortinggeography.com の詳細ページが開きます。",
   "howToPlayStep6Alt": "パキスタンの国カード。国旗、世界地図上の位置、首都、人口、面積、そして「最高地点で194か国中3位」という順位が表示されています。",
-  "exampleLabel": "ゲームの例"
+  "exampleLabel": "ゲームの例",
+  "launchChipSoon": "まもなく配信",
+  "launchDateLineSoon": "{platforms}向けの同じゲームです。まもなく配信されます。",
+  "whenPreSoon": "{platforms}向けの同じゲームで、スマホやタブレットに対応しています。まもなく配信されます。",
+  "pressReleasePreSoon": "まもなく配信（各ストアの承認が下り次第）"
 }

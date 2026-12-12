@@ -60,10 +60,6 @@
   "pressReleasePre": "{date}, {lisbon} à Lisbonne, soit {utc} UTC",
   "pressReleasePost": "Disponible depuis le {date}",
   "pressReleasePostOn": "Disponible sur {platforms} depuis le {date}",
-  "launchChipSoon": "Très bientôt",
-  "launchDateLineSoon": "Le même jeu pour {platforms}. Il sort dans les prochains jours.",
-  "whenPreSoon": "Le même jeu pour {platforms}, sur téléphones et tablettes. Il sort dans les prochains jours.",
-  "pressReleasePreSoon": "Dans les prochains jours, dès que les stores l’auront validé",
   "supportPageTitle": "Assistance — Sorting Geography",
   "supportMetaDescription": "Aide pour Sorting Geography sur Android et iOS : comment nous contacter, comment signaler un problème et des réponses aux questions fréquentes.",
   "supportTitle": "Assistance",
@@ -132,5 +128,9 @@
   "howToPlayStep6Title": "Découvre chaque nouveau pays",
   "howToPlayStep6Body": "Quand tu découvres un nouveau pays, sa fiche apparaît avec son emplacement sur la carte, sa capitale, sa population, sa superficie et un rang notable, comme 3e sur 194 pour le point le plus élevé. Appuie sur le drapeau d'un pays sur sa fiche ou après une révélation pour ouvrir sa page complète sur sortinggeography.com.",
   "howToPlayStep6Alt": "Une fiche pays pour le Pakistan montrant son drapeau, son emplacement sur une carte du monde, sa capitale, sa population, sa superficie et son rang : 3e sur 194 pour le point le plus élevé.",
-  "exampleLabel": "Exemple tiré du jeu"
+  "exampleLabel": "Exemple tiré du jeu",
+  "launchChipSoon": "Sortie imminente",
+  "launchDateLineSoon": "Le même jeu pour {platforms}. Il arrive d'un jour à l'autre.",
+  "whenPreSoon": "Le même jeu pour {platforms}, sur téléphones et tablettes. Il arrive d'un jour à l'autre.",
+  "pressReleasePreSoon": "D'un jour à l'autre, une fois validé par les boutiques"
 }

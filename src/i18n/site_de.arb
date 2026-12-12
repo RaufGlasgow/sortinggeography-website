@@ -37,10 +37,6 @@
   "pressReleasePre": "{date}, {lisbon} in Lissabon, was {utc} UTC entspricht",
   "pressReleasePost": "Verfügbar seit dem {date}",
   "pressReleasePostOn": "Verfügbar auf {platforms}, seit dem {date}",
-  "launchChipSoon": "Kommt in Kürze",
-  "launchDateLineSoon": "Das gleiche Spiel für {platforms}. Es kommt in den nächsten Tagen.",
-  "whenPreSoon": "Das gleiche Spiel für {platforms}, auf Smartphones und Tablets. Es kommt in den nächsten Tagen.",
-  "pressReleasePreSoon": "In den nächsten Tagen, sobald die Stores es freigeben",
   "supportMetaDescription": "Hilfe zu Sorting Geography auf Android und iOS: wie du uns erreichst, wie du ein Problem meldest und Antworten auf häufige Fragen.",
   "supportLede": "Etwas funktioniert nicht, eine Zahl sieht falsch aus oder du hast eine Frage? Schreib uns.",
   "supportContactTitle": "Kontakt",
@@ -132,5 +128,9 @@
   "howToPlayStep6Body": "Wenn du ein neues Land entdeckst, erscheint seine Länderkarte mit Lage auf der Karte, Hauptstadt, Bevölkerung, Landfläche und einem besonderen Rang wie 3. von 194 für den höchsten Punkt. Tippe auf die Flagge eines Landes auf seiner Länderkarte oder nach einer Auflösung, um die vollständige Seite auf sortinggeography.com zu öffnen.",
   "howToPlayStep6Alt": "Eine Länderkarte für Pakistan zeigt dessen Flagge, Standort auf einer Weltkarte, Hauptstadt, Bevölkerung, Landfläche und den Rang: 3. von 194 für den höchsten Punkt.",
   "howToPlayStep1Body": "In jedem Spiel bekommst du eine Frage und fünf Länder. Ziehe sie vom höchsten Wert oben bis zum niedrigsten unten und tippe dann auf „Reihenfolge bestätigen“.",
-  "exampleLabel": "Beispiel aus dem Spiel"
+  "exampleLabel": "Beispiel aus dem Spiel",
+  "launchChipSoon": "Kommt ganz bald",
+  "launchDateLineSoon": "Dasselbe Spiel für {platforms}. Kann jeden Tag erscheinen.",
+  "whenPreSoon": "Dasselbe Spiel für {platforms}, auf Smartphones und Tablets. Kann jeden Tag erscheinen.",
+  "pressReleasePreSoon": "Ganz bald, sobald die Stores es freigeben"
 }

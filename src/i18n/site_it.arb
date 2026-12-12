@@ -60,10 +60,6 @@
   "pressReleasePre": "{date}, {lisbon} a Lisbona, che è {utc} UTC",
   "pressReleasePost": "Già disponibile dal {date}",
   "pressReleasePostOn": "Già disponibile su {platforms}, dal {date}",
-  "launchChipSoon": "A giorni",
-  "launchDateLineSoon": "Lo stesso gioco per {platforms}. Esce a giorni.",
-  "whenPreSoon": "Lo stesso gioco per {platforms}, su smartphone e tablet. Esce a giorni.",
-  "pressReleasePreSoon": "A giorni, appena gli store lo approvano",
   "supportPageTitle": "Supporto — Sorting Geography",
   "supportMetaDescription": "Supporto per Sorting Geography su Android e iOS: come contattarci, come segnalare un problema e risposte alle domande comuni.",
   "supportTitle": "Supporto",
@@ -132,5 +128,9 @@
   "howToPlayStep6Title": "Scopri ogni nuovo paese",
   "howToPlayStep6Body": "Quando trovi un nuovo paese, appare la sua scheda con la posizione sulla mappa, la capitale, la popolazione, l'area terrestre e una posizione di rilievo, come 3° su 194 per il punto più alto. Tocca la bandiera di un paese nella sua scheda o dopo la rivelazione per aprire la pagina completa su sortinggeography.com.",
   "howToPlayStep6Alt": "Una scheda del paese per il Pakistan che mostra la sua bandiera, la posizione su una mappa del mondo, la capitale, la popolazione, l'area terrestre e la sua posizione: 3° su 194 per il punto più alto.",
-  "exampleLabel": "Esempio dal gioco"
+  "exampleLabel": "Esempio dal gioco",
+  "launchChipSoon": "In arrivo a giorni",
+  "launchDateLineSoon": "Lo stesso gioco per {platforms}. In arrivo a giorni.",
+  "whenPreSoon": "Lo stesso gioco per {platforms}, su telefoni e tablet. In arrivo a giorni.",
+  "pressReleasePreSoon": "A giorni, appena gli store lo approveranno"
 }
