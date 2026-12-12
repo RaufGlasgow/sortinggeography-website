@@ -55,6 +55,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 import build_launch  # noqa: E402
 import build_seo  # noqa: E402
+import site_i18n  # noqa: E402
 
 SITE = "https://sortinggeography.com"
 DENY_FILE = "src/sheet_deny_axes.json"
@@ -98,11 +99,91 @@ SHEET_NAME_OVERRIDES: dict[str, str] = {
 }
 
 
-def country_in_prose(iso: str, cname: str, *, start: bool = False) -> str:
-    """Return country name for running English prose ('the United States' / 'The United States')."""
-    if iso.upper() in COUNTRIES_WITH_THE:
+def country_in_prose(iso: str, cname: str, *, start: bool = False, lang: str = "en") -> str:
+    """Return country name for running prose ('the United States' / 'The United States' in English; bare name otherwise)."""
+    if lang == "en" and iso.upper() in COUNTRIES_WITH_THE:
         return f"{'The' if start else 'the'} {cname}"
     return cname
+
+
+# Map section keys, consistency note rules, map captions, continents, and
+# non-English abbreviation terms to their ARB keys.
+SECTION_ARB_KEYS: dict[str, str] = {
+    "size": "sheetSectionSize",
+    "height-water": "sheetSectionHeightWater",
+    "land": "sheetSectionLand",
+    "people": "sheetSectionPeopleCities",
+    "economy": "sheetSectionEconomy",
+    "government": "sheetSectionGovernment",
+    "farming": "sheetSectionFarming",
+    "food": "sheetSectionFood",
+    "energy": "sheetSectionEnergy",
+    "transport": "sheetSectionTransport",
+    "play": "sheetSectionPlay",
+    "other": "sheetSectionOther",
+}
+SHORT_SECTION_ARB_KEYS: dict[str, str] = {
+    "size": "sheetSectionSize",
+    "land": "sheetSectionShortLand",
+    "people": "sheetSectionShortPeople",
+    "work": "sheetSectionShortWork",
+    "government": "sheetSectionGovernment",
+    "play": "sheetSectionPlay",
+    "other": "sheetSectionOther",
+}
+CONSISTENCY_NOTE_ARB_KEYS: dict[str, tuple[str, str]] = {
+    "forest_plus_agri_plus_barren_gt_102": ("sheetNoteLabelDifferentDefinitions", "sheetNoteForestAgriBarren"),
+    "agri_plus_barren_gt_102": ("sheetNoteLabelDifferentDefinitions", "sheetNoteAgriBarren"),
+    "pasture_plus_barren_gt_102": ("sheetNoteLabelDifferentDefinitions", "sheetNotePastureBarren"),
+    "share_gt_100:water_stress_pct": ("sheetNoteLabelWhyExceed100Pct", "sheetNoteWaterStressGt100"),
+    "share_gt_100:energy_self_sufficiency_pct": ("sheetNoteLabelWhyExceeds100", "sheetNoteEnergySelfSufficiencyGt100"),
+    "foreign_born_share_vs_stock_over_pop": ("sheetNoteLabelDifferentYears", "sheetNoteForeignBornShareVsPop"),
+    "emigrants_pct_vs_total_over_pop": ("sheetNoteLabelDifferentYears", "sheetNoteEmigrantsPctVsPop"),
+    "pop_growth_vs_components": ("sheetNoteLabelDifferentSourcesYears", "sheetNotePopGrowthVsComponents"),
+    "largest_city_gt_urban_pop": ("sheetNoteLabelDifferentDefinitions", "sheetNoteLargestCityGtUrban"),
+    "capital_gt_urban_pop": ("sheetNoteLabelDifferentDefinitions", "sheetNoteCapitalGtUrban"),
+    "land_neighbours_0_but_boundary_gt_0": ("sheetNoteLabelDifferentDefinitions", "sheetNoteLandNeighboursZeroBoundary"),
+    "forest_pct_vs_area_over_land": ("sheetNoteLabelDifferentYears", "sheetNoteForestPctVsArea"),
+    "maize_plus_wheat_gt_cereal": ("sheetNoteLabelDifferentYears", "sheetNoteMaizeWheatGtCereal"),
+    "wheat_gt_cereal": ("sheetNoteLabelDifferentYears", "sheetNoteWheatGtCereal"),
+    "female_share_outside_40_60": ("sheetNoteLabelWhyBelow40Pct", "sheetNoteFemaleShareBelow40"),
+}
+MAP_CAPTION_ARB_KEYS: dict[str, str] = {
+    "AU": "sheetMapCaptionAu",
+    "FR": "sheetMapCaptionFr",
+    "NL": "sheetMapCaptionNl",
+    "US": "sheetMapCaptionUs",
+    "ZA": "sheetMapCaptionZa",
+}
+REGION_ARB_KEYS: dict[str, str] = {
+    "Africa": "countryCardRegionAfrica",
+    "Asia": "countryCardRegionAsia",
+    "Europe": "countryCardRegionEurope",
+    "North America": "countryCardRegionNorthAmerica",
+    "South America": "countryCardRegionSouthAmerica",
+    "Oceania": "countryCardRegionOceania",
+    "Americas": "countryCardRegionAmericas",
+}
+OPEN_OCEAN_CONTINENT = "Seven seas (open ocean)"
+ABBREV_TERM_BY_AXIS_KEY: dict[str, str] = {
+    "sortAxisGdpTotalUnits": "gdp",
+    "sortAxisGdpPerCapitaUnits": "gdp",
+    "sortAxisMilitaryUnits": "gdp",
+    "sortAxisGdpGrowthUnits": "gdp",
+    "sortAxisResourceRentsUnits": "gdp",
+    "sortAxisForestRentsUnits": "gdp",
+    "sortAxisMerchandiseTradeUnits": "gdp",
+    "sortAxisResearchSpendUnits": "gdp",
+    "sortAxisCo2PerCapitaUnits": "co2",
+    "sortAxisCo2TotalUnits": "co2",
+    "sortAxisObesityUnits": "bmi",
+    "sortAxisContainerPortUnits": "teu",
+}
+ABBREV_SHORT_TOKENS: frozenset[str] = frozenset({
+    "GDP", "BIP", "PIB", "PIL", "ВВП", "CO₂", "BMI", "IMC", "TEU",
+})
+COUNTRY_NAMES_DART = "app/lib/play/country_names.gen.dart"
+CAPITALS_I18N_JSON = "pipeline/capitals/capitals_i18n.json"
 
 # Section layout for all 141 allowed, non-denied axes (Direction A).
 SECTIONS: list[tuple[str, str, list[str]]] = [
@@ -722,14 +803,136 @@ def load_deny_list(root: pathlib.Path = ROOT) -> dict[str, str]:
 # Formatting & metadata helpers (matching Sally's Direction A)
 # ---------------------------------------------------------------------------
 
-def ordinal(n: int) -> str:
-    s = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
-    return f"{n}{s}"
+def ordinal(n: int, lang: str = "en") -> str:
+    """Format a 1-based rank as an ordinal in the page's language (one function everywhere a rank is shown)."""
+    if lang == "en":
+        s = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+        return f"{n}{s}"
+    if lang == "de":
+        return f"{n}."
+    if lang == "pt-PT":
+        return f"{n}.\u00ba"
+    if lang == "nl":
+        return f"{n}e"
+    if lang == "es-419":
+        return f"{n}.\u00ba"
+    if lang == "fr":
+        return f"{n}er" if n == 1 else f"{n}e"
+    if lang == "ja":
+        return f"{n}\u4f4d"
+    if lang == "it":
+        return f"{n}\u00ba"
+    if lang == "ru":
+        return f"\u2116 {n}"
+    raise SheetError(f"unsupported ordinal language: {lang!r}")
 
 
 def split_name(label: str) -> tuple[str, str]:
-    m = re.match(r"^(.*?)\s*\(([^()]*)\)\s*$", label)
-    return (m.group(1), m.group(2)) if m else (label, "")
+    m = re.match(r"^(.*?)\s*(?:\(([^()]*)\)|（([^（）]*)）)\s*$", label)
+    if not m:
+        return (label, "")
+    return (m.group(1), m.group(2) if m.group(2) is not None else m.group(3))
+
+
+def _strip_pct_from_unit(disp_unit: str, canon_unit: str, lang: str = "en") -> str:
+    """Strip the % sign from a display unit when the formatted value already includes %."""
+    if not canon_unit.startswith("%"):
+        return disp_unit
+    if disp_unit.startswith("%"):
+        return disp_unit[1:].strip()
+    if lang != "en" and disp_unit.endswith("%"):
+        return disp_unit[:-1].strip()
+    return disp_unit
+
+
+def _decimal_sep_for(lang: str) -> str:
+    return "." if lang in {"en", "es-419", "ja"} else ","
+
+
+def _group_sep_for(lang: str) -> str:
+    if lang in {"en", "es-419", "ja"}:
+        return ","
+    if lang in {"de", "it", "nl"}:
+        return "."
+    return "\u00a0"
+
+
+class CldrSheetFormatter:
+    """CLDR number, date, territory and list formatting for one non-English language via scripts/cldr.mjs."""
+
+    def __init__(
+        self,
+        lang: str,
+        *,
+        date_iso: str | None = None,
+        territories: tuple[str, ...] = (),
+        prewarm_specs: list[dict] | None = None,
+    ) -> None:
+        self.lang = lang
+        payload: dict = {"lang": lang}
+        if date_iso:
+            payload["date_iso"] = date_iso
+        if territories:
+            payload["territories"] = list(territories)
+        specs = prewarm_specs or []
+        if specs:
+            payload["numbers"] = specs
+        res = site_i18n.cldr_batch(payload)
+        self.date: str | None = res.get("date")
+        self.decimal_sep: str = res.get("decimal_sep", _decimal_sep_for(lang))
+        self.group_sep: str = res.get("group_sep", _group_sep_for(lang))
+        self.list_sep: str = res.get("list_sep", "、" if lang.split("-")[0] == "ja" else ", ")
+        self.territories: dict[str, str] = res.get("territories") or {}
+        self._cache: dict[tuple[float, str, int | None, bool], str] = {}
+        for spec, formatted in zip(specs, res.get("numbers") or []):
+            key = (float(spec["v"]), str(spec.get("unit", "")), spec.get("d"), bool(spec.get("compact", False)))
+            self._cache[key] = formatted
+
+    def fmt_one(self, v: float | int, canon_unit: str, *, d: int | None = None, compact: bool = False) -> str:
+        key = (float(v), canon_unit, d, compact)
+        hit = self._cache.get(key)
+        if hit is not None:
+            return hit
+        spec: dict = {"v": v, "unit": canon_unit}
+        if d is not None:
+            spec["d"] = d
+        if compact:
+            spec["compact"] = True
+        res = site_i18n.cldr_batch({"lang": self.lang, "numbers": [spec]})
+        val = res["numbers"][0]
+        self._cache[key] = val
+        return val
+
+    def fmt_many(self, specs: list[tuple[float | int, str, int | None, bool]]) -> list[str]:
+        missing_idx: list[int] = []
+        missing_payload: list[dict] = []
+        out: list[str] = [""] * len(specs)
+        for i, (v, cu, d, compact) in enumerate(specs):
+            key = (float(v), cu, d, compact)
+            hit = self._cache.get(key)
+            if hit is not None:
+                out[i] = hit
+            else:
+                missing_idx.append(i)
+                sp: dict = {"v": v, "unit": cu}
+                if d is not None:
+                    sp["d"] = d
+                if compact:
+                    sp["compact"] = True
+                missing_payload.append(sp)
+        if missing_payload:
+            res = site_i18n.cldr_batch({"lang": self.lang, "numbers": missing_payload})
+            for i, formatted in zip(missing_idx, res["numbers"]):
+                v, cu, d, compact = specs[i]
+                self._cache[(float(v), cu, d, compact)] = formatted
+                out[i] = formatted
+        return out
+
+    def territory_name(self, code: str) -> str | None:
+        if code not in self.territories:
+            res = site_i18n.cldr_batch({"lang": self.lang, "territories": [code]})
+            self.territories.update(res.get("territories") or {})
+        return self.territories.get(code)
 
 
 def normalize_unit(unit: str) -> str:
@@ -750,8 +953,12 @@ def normalize_unit(unit: str) -> str:
     return u
 
 
-def fmt_plain(v: float | int, unit: str) -> str:
-    """Plain-text formatted value (uses ASCII '-' before HTML conversion to &minus;)."""
+def fmt_plain(v: float | int, unit: str, *, lang: str = "en", cldr_fmt: CldrSheetFormatter | None = None) -> str:
+    """Plain-text formatted value (uses ASCII '-' before HTML conversion to &minus;). Keyed off canonical English unit."""
+    if lang != "en":
+        if cldr_fmt is None:
+            cldr_fmt = CldrSheetFormatter(lang)
+        return cldr_fmt.fmt_one(v, unit)
     if unit.startswith("%"):
         if v == 0:
             return "0%"
@@ -783,23 +990,36 @@ def fmt_plain(v: float | int, unit: str) -> str:
     return f"{v:.1f}"
 
 
-def fmt_html(v: float | int, unit: str) -> str:
-    return html.escape(fmt_plain(v, unit)).replace("-", "&minus;")
+def fmt_html(v: float | int, unit: str, *, lang: str = "en", cldr_fmt: CldrSheetFormatter | None = None) -> str:
+    return html.escape(fmt_plain(v, unit, lang=lang, cldr_fmt=cldr_fmt)).replace("-", "&minus;")
 
 
 def fmt_plain_to_html(s: str) -> str:
     return html.escape(s).replace("-", "&minus;")
 
 
-def _formatted_decimals(s: str) -> int:
-    m = re.search(r"\.(\d+)", s)
+def _formatted_decimals(s: str, lang: str = "en") -> int:
+    dsep = _decimal_sep_for(lang)
+    m = re.search(re.escape(dsep) + r"(\d+)", s)
     return len(m.group(1)) if m else 0
 
 
-def _format_at_decimals(vals: list[float | int], unit: str, d: int) -> list[str]:
+def _format_at_decimals(
+    vals: list[float | int],
+    unit: str,
+    d: int,
+    *,
+    lang: str = "en",
+    cldr_fmt: CldrSheetFormatter | None = None,
+) -> list[str]:
     use_pct = unit.startswith("%")
     use_tril = not use_pct and any(abs(v) >= 1_000_000_000_000 for v in vals)
     use_bil = not use_pct and not use_tril and unit == "US$" and any(abs(v) >= 10_000_000_000 for v in vals)
+    if lang != "en":
+        if cldr_fmt is None:
+            cldr_fmt = CldrSheetFormatter(lang)
+        compact = use_tril or use_bil
+        return cldr_fmt.fmt_many([(v, unit, d, compact) for v in vals])
     if use_pct:
         return [f"{v:.{d}f}%" for v in vals]
     if use_tril:
@@ -850,6 +1070,9 @@ def format_board_values(
     rows: list[tuple[int, str, float | int]],
     unit: str,
     card_val: str | None = None,
+    *,
+    lang: str = "en",
+    cldr_fmt: CldrSheetFormatter | None = None,
 ) -> tuple[list[str], list[int]]:
     """Format mini-board values using one host-independent precision rule.
 
@@ -865,7 +1088,7 @@ def format_board_values(
     for i in range(1, len(rkeys)):
         if rkeys[i] == rkeys[i - 1]:
             disp_ranks[i] = disp_ranks[i - 1]
-    default = [fmt_plain(v, unit) for v in vals]
+    default = [fmt_plain(v, unit, lang=lang, cldr_fmt=cldr_fmt) for v in vals]
 
     def has_distinct_collision(strs: list[str]) -> bool:
         for i in range(len(vals)):
@@ -878,9 +1101,9 @@ def format_board_values(
         return default, disp_ranks
 
     max_dec = _board_max_decimals(vals, unit)
-    chosen = _format_at_decimals(vals, unit, max_dec)
+    chosen = _format_at_decimals(vals, unit, max_dec, lang=lang, cldr_fmt=cldr_fmt)
     for d in range(1, max_dec + 1):
-        cand = _format_at_decimals(vals, unit, d)
+        cand = _format_at_decimals(vals, unit, d, lang=lang, cldr_fmt=cldr_fmt)
         if not has_distinct_collision(cand):
             chosen = cand
             break
@@ -1155,11 +1378,13 @@ def render_locator_map(
     geo: dict,
     *,
     world_land_d: str | None = None,
+    lang: str = "en",
+    site_strings: dict[str, str] | None = None,
 ) -> str:
     iso_feats = [f for f in geo["features"] if f["properties"].get("ISO_A2_EH") == iso]
     if not iso_feats:
         raise SheetError(f"{iso}: no feature in Natural Earth GeoJSON")
-    lon0, lon1, lat0, lat1, shift_mode, frame_note = _auto_frame(iso_feats, iso)
+    lon0, lon1, lat0, lat1, shift_mode, _frame_note = _auto_frame(iso_feats, iso)
     mid_lat = (lat0 + lat1) / 2.0
     cos_lat = max(0.25, math.cos(math.radians(mid_lat)))
     raw_w = (lon1 - lon0) * cos_lat
@@ -1280,11 +1505,23 @@ def render_locator_map(
     w_land = world_land_d if world_land_d is not None else _build_world_land_d(geo)
     w_target, w_marker = _world_target_and_marker(iso_feats, iso)
 
-    cname_prose = country_in_prose(iso, cname)
-    cap_text = f"{frame_note} " if frame_note else f"{country_in_prose(iso, cname, start=True)} as the game counts it. "
-    aria = f"Locator map of {cname_prose}" + (f" showing {capital}" if capital else "") + "."
-    world_aria = f"World map showing where {cname_prose} is."
-    toggle_aria = f"Switch between close-up map and world map of {cname_prose}"
+    s = site_strings if site_strings is not None else site_i18n.strings("en")
+    cname_prose = country_in_prose(iso, cname, lang=lang)
+    cname_start = country_in_prose(iso, cname, start=True, lang=lang)
+    if iso in MAP_CAPTION_ARB_KEYS:
+        cap_lead = s[MAP_CAPTION_ARB_KEYS[iso]]
+    else:
+        cap_lead = site_i18n.fill(s["sheetMapCaptionDefault"], country=cname_start)
+    cap_text = f"{cap_lead} "
+    if capital:
+        aria = site_i18n.fill(s["sheetMapLocalAriaWithCapital"], country=cname_prose, capital=capital)
+    else:
+        aria = site_i18n.fill(s["sheetMapLocalAria"], country=cname_prose)
+    world_aria = site_i18n.fill(s["sheetMapWorldAria"], country=cname_prose)
+    toggle_aria = site_i18n.fill(s["sheetMapToggleAria"], country=cname_prose)
+    hint_local = html.escape(s["sheetMapHintLocal"])
+    hint_world = html.escape(s["sheetMapHintWorld"])
+    map_attr = html.escape(s["sheetMapAttribution"])
     return (
         f'<figure class="map a-map">'
         f'<input type="checkbox" class="map-in" id="map-view" aria-label="{html.escape(toggle_aria, quote=True)}">'
@@ -1307,10 +1544,10 @@ def render_locator_map(
         f'{w_marker}'
         '</svg>'
         '</span>'
-        f'<span class="map-hint map-hint-local">{MAP_HINT_LOCAL}</span>'
-        f'<span class="map-hint map-hint-world">{MAP_HINT_WORLD}</span>'
+        f'<span class="map-hint map-hint-local">{hint_local}</span>'
+        f'<span class="map-hint map-hint-world">{hint_world}</span>'
         '</label>'
-        f'<figcaption class="mapcap">{html.escape(cap_text)}Map: Natural Earth 1:50 million, public domain.</figcaption>'
+        f'<figcaption class="mapcap">{html.escape(cap_text)}{map_attr}</figcaption>'
         '</figure>'
     )
 
@@ -1318,6 +1555,20 @@ def render_locator_map(
 # ---------------------------------------------------------------------------
 # Game bundle loader + fact / ranking computation
 # ---------------------------------------------------------------------------
+
+def parse_country_names_dart(text: str) -> dict[str, dict[str, str]]:
+    """Parse `const Map<String, Map<String, String>> kCountryNames = { ... };` from country_names.gen.dart."""
+    out: dict[str, dict[str, str]] = {}
+    for m in re.finditer(r"'([a-z]{2,3}(?:-[A-Za-z0-9]{2,4})?)':\s*\{([^}]*)\}", text, re.S):
+        locale = m.group(1)
+        body = m.group(2)
+        entries: dict[str, str] = {}
+        for em in re.finditer(r"'([A-Z]{2})':\s*'((?:[^'\\]|\\.)*)'", body):
+            entries[em.group(1)] = em.group(2).replace("\\'", "'").replace("\\\\", "\\")
+        if entries:
+            out[locale] = entries
+    return out
+
 
 def load_game_bundle(game: pathlib.Path, ref: str, deny_list: dict[str, str]) -> dict:
     require_ref(game, ref)
@@ -1352,6 +1603,17 @@ def load_game_bundle(game: pathlib.Path, ref: str, deny_list: dict[str, str]) ->
         r"'([a-z0-9_]+)':\s*PuzzleAxis\(\s*nameUnitsKey:\s*'([A-Za-z0-9]+)'",
         raw["app/lib/play/puzzle.dart"],
     ))
+    axis_top_keys = dict(re.findall(
+        r"'([a-z0-9_]+)':\s*PuzzleAxis\([^)]*?topKey:\s*'([A-Za-z0-9]+)'",
+        raw["app/lib/play/puzzle.dart"],
+        re.S,
+    ))
+
+    # Optional localized assets (required when building non-English sheets).
+    cn_dart = game_show(game, ref, COUNTRY_NAMES_DART)
+    country_names_by_lang = parse_country_names_dart(cn_dart) if cn_dart is not None else {}
+    cap_i18n_raw = game_show(game, ref, CAPITALS_I18N_JSON)
+    capitals_i18n = (json.loads(cap_i18n_raw).get("capitals") or {}) if cap_i18n_raw is not None else {}
 
     # Every dataset axis must have a policy entry (fail closed).
     ds_axes = set(dataset["axes"])
@@ -1368,7 +1630,8 @@ def load_game_bundle(game: pathlib.Path, ref: str, deny_list: dict[str, str]) ->
     vlog_match = [e for e in version_log if e.get("version") == version]
     if not vlog_match:
         raise SheetError(f"version-log.json has no entry for {version!r}")
-    vdate = format_version_date(vlog_match[-1]["at"])
+    vdate_iso = vlog_match[-1]["at"]
+    vdate = format_version_date(vdate_iso)
 
     # Validate allowlist rule IDs up front (fail closed).
     for entry in allowlist:
@@ -1399,20 +1662,136 @@ def load_game_bundle(game: pathlib.Path, ref: str, deny_list: dict[str, str]) ->
             raise SheetError(f"{ax}: missing display label in puzzle.dart / app_en.arb")
 
     return {
+        "game": game,
+        "ref": ref,
         "dataset": dataset,
         "version": version,
         "vnum": vnum,
         "vdate": vdate,
+        "vdate_iso": vdate_iso,
         "roster": roster,
         "policy": policy,
         "allowlist": allowlist,
         "geo": geo,
         "world_land_d": _build_world_land_d(geo),
         "capitals": capitals,
+        "capitals_i18n": capitals_i18n,
+        "country_names_by_lang": country_names_by_lang,
         "arb": arb,
         "axis_keys": axis_keys,
+        "axis_top_keys": axis_top_keys,
         "published_axes": published_axes,
         "deny_list": deny_list,
+    }
+
+
+def _prewarm_cldr_formatter(bundle: dict, lang: str) -> CldrSheetFormatter:
+    """Build one batched CldrSheetFormatter pre-warmed with every numeric value, date, and territory for `lang`."""
+    ds = bundle["dataset"]
+    ds_axes = ds["axes"]
+    en_arb = bundle["arb"]
+    axis_keys = bundle["axis_keys"]
+    seen_specs: set[tuple[float, str]] = set()
+    specs: list[dict] = []
+    for ax in bundle["published_axes"]:
+        _en_name, en_raw_unit = split_name(en_arb[axis_keys[ax]])
+        canon_unit = normalize_unit(en_raw_unit)
+        for rec in ds_axes[ax].values():
+            if isinstance(rec, dict) and _is_valid_number(rec.get("sort_value")):
+                v = rec["sort_value"]
+                key = (float(v), canon_unit)
+                if key not in seen_specs:
+                    seen_specs.add(key)
+                    specs.append({"v": v, "unit": canon_unit})
+    roster = bundle["roster"]
+    territories: set[str] = set(TERRITORY_NAMES)
+    for nb_list in (ds.get("field_sets", {}).get("land_neighbours") or {}).values():
+        for code in nb_list or []:
+            if code not in roster:
+                territories.add(code)
+    return CldrSheetFormatter(
+        lang,
+        date_iso=bundle.get("vdate_iso"),
+        territories=tuple(sorted(territories)),
+        prewarm_specs=specs,
+    )
+
+
+def build_lang_context(
+    bundle: dict,
+    lang: str,
+    root: pathlib.Path = ROOT,
+    *,
+    site_strings: dict[str, str] | None = None,
+    app_arb: dict[str, str] | None = None,
+) -> dict:
+    """Resolve all per-language strings, names, capitals, app ARB, and CLDR formatter for `lang`."""
+    if site_strings is None:
+        site_strings = site_i18n.strings(lang, root)
+    if not site_i18n.has_sheets(site_strings):
+        raise SheetError(f"{lang}: site ARB is missing one or more required sheet* keys")
+    if lang == "en":
+        return {
+            "lang": "en",
+            "site_strings": site_strings,
+            "app_arb": bundle["arb"],
+            "country_names": {iso: rec["name"] for iso, rec in bundle["roster"].items()},
+            "capitals": bundle["capitals"],
+            "vdate": bundle["vdate"],
+            "list_sep": ", ",
+            "cldr_fmt": None,
+        }
+
+    if app_arb is None:
+        preloaded = (bundle.get("lang_app_arbs") or {}).get(lang)
+        if preloaded is not None:
+            app_arb = preloaded
+        else:
+            game = bundle.get("game")
+            ref = bundle.get("ref", "origin/main")
+            if game is None:
+                raise SheetError(f"{lang}: cannot load app ARB without game repo")
+            found = site_i18n.game_app_arb(game, ref, lang)
+            if found is None:
+                raise SheetError(f"{lang}: missing {site_i18n.app_arb_name(lang)} in game repo at {ref}")
+            app_arb = json.loads(found[1])
+
+    for ax in bundle["published_axes"]:
+        akey = bundle["axis_keys"][ax]
+        if akey not in app_arb:
+            raise SheetError(f"{lang}: missing axis label {akey!r} for {ax!r} in app ARB")
+    for req_app_key in ("appTitle", "countryCardCapital", "sortAxisTimeZonesUnits"):
+        if not isinstance(app_arb.get(req_app_key), str) or not app_arb[req_app_key].strip():
+            raise SheetError(f"{lang}: missing {req_app_key!r} in app ARB")
+
+    cn_map = (bundle.get("country_names_by_lang") or {}).get(lang)
+    if not cn_map:
+        raise SheetError(f"{lang}: missing country names in {COUNTRY_NAMES_DART}")
+    missing_cn = sorted(iso for iso in bundle["roster"] if not cn_map.get(iso))
+    if missing_cn:
+        raise SheetError(f"{lang}: {COUNTRY_NAMES_DART} missing roster country names: {missing_cn[:10]}")
+
+    cap_table = bundle.get("capitals_i18n")
+    if not isinstance(cap_table, dict) or not cap_table:
+        raise SheetError(f"{lang}: missing localized capitals in {CAPITALS_I18N_JSON}")
+    capitals: dict[str, str] = {}
+    for iso, by_lang in cap_table.items():
+        if isinstance(by_lang, dict):
+            val = (by_lang.get(lang) or "").strip()
+            if val:
+                capitals[iso] = val
+
+    cldr_fmt = _prewarm_cldr_formatter(bundle, lang)
+    vdate = cldr_fmt.date or bundle["vdate"]
+    return {
+        "lang": lang,
+        "site_strings": site_strings,
+        "app_arb": app_arb,
+        "country_names": cn_map,
+        "capitals": capitals,
+        "vdate": vdate,
+        "list_sep": cldr_fmt.list_sep,
+        "cldr_fmt": cldr_fmt,
     }
 
 
@@ -1468,13 +1847,27 @@ def _axis_default_ver(axis_recs: dict) -> dict:
     raise SheetError("axis has no verification receipt")
 
 
-def compute_axis_facts(bundle: dict, iso_upper: str) -> dict[str, dict]:
+def compute_axis_facts(
+    bundle: dict,
+    iso_upper: str,
+    *,
+    lang: str = "en",
+    lang_ctx: dict | None = None,
+) -> dict[str, dict]:
     """Compute value, rank, ties, source, year and URL for every published axis."""
     ds_axes = bundle["dataset"]["axes"]
     policy = bundle["policy"]
     deny_list = bundle["deny_list"]
-    arb = bundle["arb"]
+    en_arb = bundle["arb"]
     axis_keys = bundle["axis_keys"]
+    if lang_ctx is not None:
+        s = lang_ctx["site_strings"]
+        app_arb = lang_ctx["app_arb"]
+        cldr_fmt = lang_ctx.get("cldr_fmt")
+    else:
+        s = site_i18n.strings("en")
+        app_arb = en_arb
+        cldr_fmt = None
 
     facts: dict[str, dict] = {}
     for ax in bundle["published_axes"]:
@@ -1485,31 +1878,41 @@ def compute_axis_facts(bundle: dict, iso_upper: str) -> dict[str, dict]:
             raise SheetError(f"refusing to publish denied axis {ax!r}: {deny_list[ax]}")
 
         cs = ds_axes[ax]
-        label = arb[axis_keys[ax]]
-        name, raw_unit = split_name(label)
-        name = SHEET_NAME_OVERRIDES.get(ax, name)
-        unit = normalize_unit(raw_unit)
-        unit_txt = unit[1:].strip() if unit.startswith("%") else unit
+        akey = axis_keys[ax]
+        _en_name, en_raw_unit = split_name(en_arb[akey])
+        canon_unit = normalize_unit(en_raw_unit)
+
+        loc_label = app_arb[akey]
+        name, raw_unit = split_name(loc_label)
+        if ax == "foreign_born_share_pct":
+            name = s["sheetAxisOverrideForeignBornShare"]
+        unit = normalize_unit(raw_unit) if lang == "en" else raw_unit.strip()
+        unit_txt = _strip_pct_from_unit(unit, canon_unit, lang)
+
         rkeys = sorted(
-            (_rank_key(c["sort_value"], unit) for c in cs.values() if isinstance(c, dict) and _is_valid_number(c.get("sort_value"))),
+            (_rank_key(c["sort_value"], canon_unit) for c in cs.values() if isinstance(c, dict) and _is_valid_number(c.get("sort_value"))),
             reverse=True,
         )
         rec = cs.get(iso_upper)
         default_ver = _axis_default_ver(cs)
         if rec is None or not isinstance(rec, dict) or not _is_valid_number(rec.get("sort_value")):
             ver = default_ver
+            nodata_val = s["sheetNoData"]
+            nodata_rank = s["sheetNotRanked"]
             facts[ax] = {
                 "ax": ax,
+                "axis_key": akey,
                 "name": name,
                 "unit": unit,
+                "canon_unit": canon_unit,
                 "unit_txt": unit_txt,
                 "n": len(rkeys),
                 "nodata": True,
-                "val_plain": "No data",
-                "val_html": "No data",
+                "val_plain": nodata_val,
+                "val_html": html.escape(nodata_val),
                 "rank": None,
                 "tied": 0,
-                "rank_txt": "Not ranked",
+                "rank_txt": nodata_rank,
                 "src": short_source(ver["declared_source"]),
                 "year": str(ver.get("vintage") or ""),
                 "url": str(ver.get("source_url") or ""),
@@ -1518,20 +1921,31 @@ def compute_axis_facts(bundle: dict, iso_upper: str) -> dict[str, dict]:
 
         v = rec["sort_value"]
         ver = rec["verification"]
-        rk = _rank_key(v, unit)
+        rk = _rank_key(v, canon_unit)
         rank = 1 + sum(1 for x in rkeys if x > rk)
         tied = sum(1 for x in rkeys if x == rk) - 1
-        rank_txt = f"{ordinal(rank)} of {len(rkeys)}" + (f", tied with {tied}" if tied else "")
+        ord_rank = ordinal(rank, lang)
+        if tied:
+            rank_txt = site_i18n.fill(
+                s["sheetRankOfTotalTied"], rank=ord_rank, total=str(len(rkeys)), tied=str(tied)
+            )
+        else:
+            rank_txt = site_i18n.fill(
+                s["sheetRankOfTotal"], rank=ord_rank, total=str(len(rkeys))
+            )
+        val_plain = fmt_plain(v, canon_unit, lang=lang, cldr_fmt=cldr_fmt)
         facts[ax] = {
             "ax": ax,
+            "axis_key": akey,
             "name": name,
             "unit": unit,
+            "canon_unit": canon_unit,
             "unit_txt": unit_txt,
             "n": len(rkeys),
             "nodata": False,
             "v": v,
-            "val_plain": fmt_plain(v, unit),
-            "val_html": fmt_html(v, unit),
+            "val_plain": val_plain,
+            "val_html": fmt_plain_to_html(val_plain),
             "rank": rank,
             "tied": tied,
             "rank_txt": rank_txt,
@@ -1542,8 +1956,16 @@ def compute_axis_facts(bundle: dict, iso_upper: str) -> dict[str, dict]:
     return facts
 
 
-def active_consistency_rules(bundle: dict, iso_upper: str, facts: dict[str, dict]) -> list[dict]:
+def active_consistency_rules(
+    bundle: dict,
+    iso_upper: str,
+    facts: dict[str, dict],
+    *,
+    lang: str = "en",
+    site_strings: dict[str, str] | None = None,
+) -> list[dict]:
     """FR-55: every DEFINITION / YEAR allowlist rule whose axes are all shown with data on this sheet."""
+    s = site_strings if site_strings is not None else site_i18n.strings("en")
     out: list[dict] = []
     for entry in bundle["allowlist"]:
         rule_id = entry["rule"]
@@ -1565,10 +1987,11 @@ def active_consistency_rules(bundle: dict, iso_upper: str, facts: dict[str, dict
         if rule_id.startswith("share_gt_100:") and facts[rule_axes[0]]["v"] <= 100.0:
             continue
 
-        if rule_id in PLAIN_CONSISTENCY_NOTES:
-            note_label, note_text = PLAIN_CONSISTENCY_NOTES[rule_id]
+        if rule_id in CONSISTENCY_NOTE_ARB_KEYS:
+            lbl_key, body_key = CONSISTENCY_NOTE_ARB_KEYS[rule_id]
+            note_label, note_text = s[lbl_key], s[body_key]
         else:
-            note_label = "Different years" if verdict == "YEAR" else "Different definitions"
+            note_label = s["sheetNoteLabelDifferentYears"] if verdict == "YEAR" else s["sheetNoteLabelDifferentDefinitions"]
             note_text = entry["reason"]
 
         out.append({
@@ -1688,7 +2111,23 @@ TERRITORY_NAMES: dict[str, str] = {
 }
 
 
-def neighbour_name(code: str, roster: dict, geo: dict) -> str:
+def neighbour_name(
+    code: str,
+    roster: dict,
+    geo: dict,
+    *,
+    lang: str = "en",
+    country_names: dict[str, str] | None = None,
+    cldr_fmt: CldrSheetFormatter | None = None,
+) -> str:
+    if lang != "en":
+        if country_names and code in country_names:
+            return country_names[code]
+        if cldr_fmt is not None:
+            tname = cldr_fmt.territory_name(code)
+            if tname:
+                return tname
+        raise SheetError(f"{lang}: unknown land_neighbours territory code {code!r}")
     if code in roster:
         return roster[code]["name"]
     if code in TERRITORY_NAMES:
@@ -1699,7 +2138,46 @@ def neighbour_name(code: str, roster: dict, geo: dict) -> str:
     raise SheetError(f"unknown land_neighbours territory code {code!r}")
 
 
-def compute_sheet_expectation(bundle: dict, iso_lower: str, layout: str = "full") -> dict:
+def _localized_continent(ds: dict, iso: str, lang: str, app_arb: dict[str, str]) -> str:
+    continent = ds["facets"]["continent"][iso]
+    if lang == "en":
+        return continent
+    region_en = continent
+    if region_en == OPEN_OCEAN_CONTINENT:
+        region_en = (ds["facets"].get("un_region") or {}).get(iso) or region_en
+    arb_key = REGION_ARB_KEYS.get(region_en)
+    if not arb_key or arb_key not in app_arb:
+        raise SheetError(f"{lang}: missing region translation for {region_en!r} (key {arb_key!r})")
+    return app_arb[arb_key]
+
+
+def _expand_axis_name_non_en(
+    f: dict,
+    app_arb: dict[str, str],
+    seen_terms: set[str],
+) -> str:
+    """First-use abbreviation expansion on non-English pages using the game's *UnitsFull keys."""
+    akey = f.get("axis_key", "")
+    term = ABBREV_TERM_BY_AXIS_KEY.get(akey)
+    if term and term not in seen_terms:
+        full_raw = app_arb.get(f"{akey}Full")
+        if full_raw:
+            seen_terms.add(term)
+            cand_name, cand_unit = split_name(full_raw)
+            if cand_unit and cand_unit.strip() not in ABBREV_SHORT_TOKENS:
+                return cand_name
+            return full_raw
+    return f["name"]
+
+
+def compute_sheet_expectation(
+    bundle: dict,
+    iso_lower: str,
+    layout: str = "full",
+    *,
+    lang: str = "en",
+    lang_ctx: dict | None = None,
+) -> dict:
     """Compute exact rendered text for hero, map caption, mini-boards, notes, and fact cards in reading order."""
     if layout not in {"full", "short"}:
         raise SheetError(f"unsupported layout {layout!r} (must be 'full' or 'short')")
@@ -1707,66 +2185,112 @@ def compute_sheet_expectation(bundle: dict, iso_lower: str, layout: str = "full"
     roster = bundle["roster"]
     if iso not in roster:
         raise SheetError(f"{iso}: not in pipeline/roster/countries.json")
-    cname = roster[iso]["name"]
+    if lang_ctx is None:
+        s = site_i18n.strings("en")
+        app_arb = bundle["arb"]
+        country_names = {k: v["name"] for k, v in roster.items()}
+        capitals_map = bundle["capitals"]
+        list_sep = ", "
+        cldr_fmt = None
+    else:
+        s = lang_ctx["site_strings"]
+        app_arb = lang_ctx["app_arb"]
+        country_names = lang_ctx["country_names"]
+        capitals_map = lang_ctx["capitals"]
+        list_sep = lang_ctx["list_sep"]
+        cldr_fmt = lang_ctx.get("cldr_fmt")
+
+    cname = country_names[iso]
     ds = bundle["dataset"]
-    all_facts = compute_axis_facts(bundle, iso)
+    all_facts = compute_axis_facts(bundle, iso, lang=lang, lang_ctx=lang_ctx)
     if layout == "short":
         selected_axes = select_short_axes(all_facts)
         shown_facts = {ax: all_facts[ax] for ax in selected_axes}
         secs = short_sections_for(selected_axes)
+        sec_key_map = SHORT_SECTION_ARB_KEYS
     else:
         shown_facts = all_facts
         secs = sections_for(bundle["published_axes"])
+        sec_key_map = SECTION_ARB_KEYS
     standout = standout_facts(shown_facts) if layout == "short" else []
-    rules = active_consistency_rules(bundle, iso, shown_facts)
+    rules = active_consistency_rules(bundle, iso, shown_facts, lang=lang, site_strings=s)
 
     # Expand abbreviations strictly in page reading order (Finding 8):
-    # 0. Hero h1 -> 1. Hero metadata -> 2. Map caption -> 3. Standout mini-boards (short only) -> 4. Sections (notes, then fact cards) -> 5. .a-how
-    exp = AbbrevExpander()
-    h1_name = exp.expand(cname)
+    # English uses AbbrevExpander; other languages use the game's *UnitsFull keys on first use.
+    exp = AbbrevExpander() if lang == "en" else None
+    seen_terms: set[str] = set()
 
-    continent = ds["facets"]["continent"][iso]
-    capital = (bundle["capitals"].get(iso) or "").strip() or None
+    def _exp_en(text: str, *, capitalize_start: bool = True) -> str:
+        return exp.expand(text, capitalize_start=capitalize_start) if exp is not None else text
+
+    h1_name = _exp_en(cname)
+    continent = _localized_continent(ds, iso, lang, app_arb)
+    capital = (capitals_map.get(iso) or "").strip() or None
     cap_lat = ds["attributes"].get("capital_lat", {}).get(iso)
     cap_lon = ds["attributes"].get("capital_lon", {}).get(iso)
     neighbours = ds["field_sets"].get("land_neighbours", {}).get(iso) or []
-    border_names = ", ".join(neighbour_name(n, roster, bundle["geo"]) for n in neighbours) if neighbours else "None (island)"
-    border_names_exp = exp.expand(border_names)
+    border_names = (
+        list_sep.join(
+            neighbour_name(n, roster, bundle["geo"], lang=lang, country_names=country_names, cldr_fmt=cldr_fmt)
+            for n in neighbours
+        )
+        if neighbours
+        else s["sheetBordersNoneIsland"]
+    )
+    border_names_exp = _exp_en(border_names)
     tz_count = len(ds["field_sets"].get("time_zones", {}).get(iso) or [])
+
+    capital_label = app_arb.get("countryCardCapital", "Capital")
+    region_label = s["sheetMetaRegion"]
+    tz_label = app_arb.get("sortAxisTimeZonesUnits", "Time-zone regions")
+    borders_label = s["sheetMetaBorders"]
 
     meta_items: list[tuple[str, str, bool]] = []
     if capital:
-        meta_items.append(("Capital", exp.expand(capital), False))
-    meta_items.append(("Region", exp.expand(continent), False))
-    meta_items.append(("Time-zone regions", str(tz_count), False))
-    meta_items.append(("Borders", border_names_exp, len(neighbours) > 3 or len(border_names_exp) > 25))
+        meta_items.append((capital_label, _exp_en(capital), False))
+    meta_items.append((region_label, _exp_en(continent), False))
+    meta_items.append((tz_label, str(tz_count), False))
+    meta_items.append((borders_label, border_names_exp, len(neighbours) > 3 or len(border_names_exp) > 25))
 
     # Standout mini-boards (capped decimal precision without float noise — Finding 2)
     boards: list[dict] = []
     needed_flags: set[str] = {iso_lower}
+    axis_top_keys = bundle.get("axis_top_keys") or {}
     for f in standout:
-        nb = sorted_neighbours(bundle, f["ax"], iso, unit=f["unit"])
-        fmt_vals, disp_ranks = format_board_values(nb, f["unit"])
-        b_title = exp.expand(f["name"], capitalize_start=True)
-        b_unit = exp.expand(f["unit"], capitalize_start=False) if f["unit"] else ""
+        nb = sorted_neighbours(bundle, f["ax"], iso, unit=f["canon_unit"])
+        fmt_vals, disp_ranks = format_board_values(nb, f["canon_unit"], lang=lang, cldr_fmt=cldr_fmt)
+        if lang == "en":
+            b_title = _exp_en(f["name"], capitalize_start=True)
+            b_unit = _exp_en(f["unit"], capitalize_start=False) if f["unit"] else ""
+            b_cap_html = "&#9650; MOST"
+        else:
+            b_title = _expand_axis_name_non_en(f, app_arb, seen_terms)
+            b_unit = f["unit"]
+            top_key = axis_top_keys.get(f["ax"])
+            top_word = (app_arb.get(top_key) if top_key else None) or app_arb.get("axisTopPopulation")
+            cap_tpl = app_arb.get("boardCapTop")
+            if not top_word or not cap_tpl:
+                raise SheetError(f"{lang}: missing boardCapTop or axisTop* in app ARB for {f['ax']!r}")
+            b_cap_html = html.escape(site_i18n.fill(cap_tpl, word=top_word))
         b_rows: list[dict] = []
         for (_r, other_iso, _raw_v), val_plain, dr in zip(nb, fmt_vals, disp_ranks):
             needed_flags.add(other_iso.lower())
             b_rows.append({
                 "iso": other_iso,
                 "is_me": other_iso == iso,
-                "rank": ordinal(dr),
-                "name": exp.expand(roster[other_iso]["name"]),
+                "rank": site_i18n.fill(s["sheetRankBadge"], rank=ordinal(dr, lang)),
+                "name": _exp_en(country_names[other_iso]),
                 "val": val_plain,
             })
         b_rank_txt = f["rank_txt"]
-        b_src = exp.expand(f["src"], capitalize_start=True)
+        b_src = _exp_en(f["src"], capitalize_start=True)
         b_src_yr = f'{b_src}, {f["year"]}' if f["year"] else b_src
         b_bsrc = f'{b_rank_txt} \u00b7 {b_src_yr}'
         boards.append({
             "ax": f["ax"],
             "title": b_title,
             "unit": b_unit,
+            "cap_html": b_cap_html,
             "src": b_src,
             "year": f["year"],
             "rank_txt": b_rank_txt,
@@ -1792,26 +2316,30 @@ def compute_sheet_expectation(bundle: dict, iso_lower: str, layout: str = "full"
     for key, title, axs in secs:
         if not axs:
             continue
+        sec_title = s[sec_key_map[key]] if key in sec_key_map else title
         sec_notes: list[dict] = []
         for r in sec_rules.get(key, []):
             sec_notes.append({
                 "rule": r["rule"],
                 "axes": r["axes"],
-                "label": exp.expand(r["label"], capitalize_start=True),
-                "note": exp.expand(r["note"], capitalize_start=True),
+                "label": _exp_en(r["label"], capitalize_start=True),
+                "note": _exp_en(r["note"], capitalize_start=True),
             })
         sec_cards: list[dict] = []
         for ax in axs:
             f = shown_facts[ax]
-            c_name = exp.expand(f["name"], capitalize_start=True)
-            c_src = exp.expand(f["src"], capitalize_start=True)
+            if lang == "en":
+                c_name = _exp_en(f["name"], capitalize_start=True)
+            else:
+                c_name = _expand_axis_name_non_en(f, app_arb, seen_terms)
+            c_src = _exp_en(f["src"], capitalize_start=True)
             src_host = host_label(f["url"]) if f["url"] else ""
             src_head = f'{c_src}, {f["year"]}' if f["year"] else c_src
             src_text = src_head + (f" \u00b7 {src_host}" if src_host else "")
             if f["nodata"]:
                 c_unit = ""
             else:
-                c_unit = exp.expand(f["unit_txt"], capitalize_start=False) if f["unit_txt"] else ""
+                c_unit = _exp_en(f["unit_txt"], capitalize_start=False) if f["unit_txt"] else ""
             card = {
                 "ax": ax,
                 "name": c_name,
@@ -1828,7 +2356,7 @@ def compute_sheet_expectation(bundle: dict, iso_lower: str, layout: str = "full"
             cards_by_ax[ax] = card
         rendered_sections.append({
             "key": key,
-            "title": title,
+            "title": sec_title,
             "notes": sec_notes,
             "cards": sec_cards,
         })
@@ -1841,6 +2369,7 @@ def compute_sheet_expectation(bundle: dict, iso_lower: str, layout: str = "full"
         "capital": capital,
         "cap_lat": cap_lat,
         "cap_lon": cap_lon,
+        "tz_label": tz_label,
         "meta_items": meta_items,
         "boards": boards,
         "sections": rendered_sections,
@@ -1851,6 +2380,26 @@ def compute_sheet_expectation(bundle: dict, iso_lower: str, layout: str = "full"
     }
 
 
+def sheet_page_url(lang: str, iso_lower: str, layout: str) -> str:
+    prefix = site_i18n.folder(lang)
+    suffix = "all/" if layout == "full" else ""
+    return f"{SITE}/{prefix}countries/{iso_lower}/{suffix}"
+
+
+def sheet_alternates_html(lang: str, iso_lower: str, layout: str, served_langs: list[str]) -> str:
+    """Reciprocal hreflang alternates across en + sheets_served only; held pages carry none."""
+    if not served_langs:
+        return ""
+    if lang != "en" and lang not in served_langs:
+        return ""
+    links = [
+        f'<link rel="alternate" hreflang="{lg}" href="{sheet_page_url(lg, iso_lower, layout)}">'
+        for lg in ["en", *served_langs]
+    ]
+    links.append(f'<link rel="alternate" hreflang="x-default" href="{sheet_page_url("en", iso_lower, layout)}">')
+    return "\n" + "\n".join(links)
+
+
 def render_sheet(
     bundle: dict,
     iso_lower: str,
@@ -1858,16 +2407,30 @@ def render_sheet(
     layout: str = "short",
     asset_prefix: str = "../../",
     full_fact_count: int | None = None,
+    *,
+    lang: str = "en",
+    site_root: str | None = None,
+    lang_root: str | None = None,
+    served_langs: list[str] | None = None,
+    lang_ctx: dict | None = None,
 ) -> tuple[str, dict, set[str], str]:
     """Render one country sheet HTML (short or full), its manifest record, needed flag ISOs, and country name."""
-    spec = compute_sheet_expectation(bundle, iso_lower, layout=layout)
+    if lang_ctx is None:
+        lang_ctx = build_lang_context(bundle, lang, root)
+    s = lang_ctx["site_strings"]
+    app_arb = lang_ctx["app_arb"]
+    vdate = lang_ctx["vdate"]
+    sr = site_root if site_root is not None else asset_prefix
+    lr = lang_root if lang_root is not None else asset_prefix
+    spec = compute_sheet_expectation(bundle, iso_lower, layout=layout, lang=lang, lang_ctx=lang_ctx)
     iso = spec["iso"]
     cname = spec["cname"]
     h1_name = spec["h1_name"]
-    cname_prose = country_in_prose(iso, cname)
+    cname_prose = country_in_prose(iso, cname, lang=lang)
     continent = spec["continent"]
     ds = bundle["dataset"]
     e = html.escape
+    f_fill = site_i18n.fill
 
     meta_html = "".join(
         f'<div class="a-m{" a-m-wide" if wide else ""}"><span>{e(k)}</span><b>{e(v)}</b></div>'
@@ -1876,8 +2439,8 @@ def render_sheet(
 
     hero_html = (
         f'<div class="card a-sh">'
-        f'<div class="a-sh-top">{flag_img(iso, "flag-xl", 88, 66, lazy=False, prefix=asset_prefix)}'
-        f'<div><p class="a-crumb">Countries &rsaquo; {e(continent)}</p><h1 class="left">{e(h1_name)}</h1></div></div>'
+        f'<div class="a-sh-top">{flag_img(iso, "flag-xl", 88, 66, lazy=False, prefix=sr)}'
+        f'<div><p class="a-crumb">{e(s["sheetBreadcrumbCountries"])} &rsaquo; {e(continent)}</p><h1 class="left">{e(h1_name)}</h1></div></div>'
         f'<div class="a-meta">{meta_html}</div>'
         f'</div>'
     )
@@ -1885,6 +2448,8 @@ def render_sheet(
     map_html = render_locator_map(
         iso, cname, spec["capital"], spec["cap_lat"], spec["cap_lon"], bundle["geo"],
         world_land_d=bundle.get("world_land_d"),
+        lang=lang,
+        site_strings=s,
     )
 
     # Standout mini-boards (summary page only)
@@ -1898,7 +2463,7 @@ def render_sheet(
             rows_html.append(
                 f'<div class="band a-mb{me_cls}">'
                 f'<span class="a-mb-n">{e(row["rank"])}</span>'
-                f'{flag_img(row["iso"], "", 28, 21, prefix=asset_prefix)}'
+                f'{flag_img(row["iso"], "", 28, 21, prefix=sr)}'
                 f'<span class="bname">{e(row["name"])}</span>'
                 f'<b class="a-mb-v">{fmt_plain_to_html(row["val"])}</b>'
                 f'</div>'
@@ -1909,7 +2474,7 @@ def render_sheet(
         boards_parts.append(
             f'<figure class="a-board" data-axis="{e(b["ax"])}">'
             f'<figcaption><span class="a-bq">{e(b["title"])}</span><span class="a-bu">{unit_disp}</span></figcaption>'
-            f'<div class="cap">&#9650; MOST</div>'
+            f'<div class="cap">{b["cap_html"]}</div>'
             f'{"".join(rows_html)}'
             f'<p class="a-bsrc">{e(b["rank_txt"])} &middot; {b_src_yr}</p>'
             f'</figure>'
@@ -1922,9 +2487,10 @@ def render_sheet(
             "rows": manifest_rows,
         })
     if layout == "short" and boards_parts:
+        standout_heading = f_fill(s["sheetStandoutHeading"], country=cname_prose)
         standout_block = (
             f'      <section class="a-fs">'
-            f'<h2 class="left">Where {e(cname_prose)} stands out</h2>'
+            f'<h2 class="left">{e(standout_heading)}</h2>'
             f'<div class="a-boards">{"".join(boards_parts)}</div>'
             f'</section>\n'
         )
@@ -1933,6 +2499,8 @@ def render_sheet(
 
     # Fact sections
     sec_parts: list[str] = []
+    nodata_val = e(s["sheetNoData"])
+    nodata_rank = e(s["sheetNotRanked"])
     for sec in spec["sections"]:
         if not sec["cards"]:
             continue
@@ -1952,7 +2520,7 @@ def render_sheet(
                 if card["url"] else f'<span class="a-f-s">{src_label}</span>'
             )
             if card["nodata"]:
-                val_el = '<b class="a-nd">No data</b><span class="a-rk a-rk-nd">Not ranked</span>'
+                val_el = f'<b class="a-nd">{nodata_val}</b><span class="a-rk a-rk-nd">{nodata_rank}</span>'
             else:
                 usp = f'<small> {e(card["unit"])}</small>' if card["unit"] else ""
                 val_el = f'<b>{fmt_plain_to_html(card["val"])}{usp}</b><span class="a-rk">{e(card["rank"])}</span>'
@@ -1976,54 +2544,53 @@ def render_sheet(
         if iso in ds["axes"][a] and isinstance(ds["axes"][a][iso], dict)
         and _is_valid_number(ds["axes"][a][iso].get("sort_value"))
     )
-    head_prose = f"the {h1_name}" if h1_name != cname and iso == "CD" else cname_prose
+    head_prose = f"the {h1_name}" if (lang == "en" and h1_name != cname and iso == "CD") else cname_prose
+    lang_folder = site_i18n.folder(lang)
+    how_footnote = f_fill(s["sheetHowRankFootnote"], version=str(bundle["vnum"]), date=vdate)
     if layout == "short":
         if full_fact_count is None:
             raise SheetError(f"{iso_lower}: short sheet requires full_fact_count")
-        rel = f"countries/{iso_lower}/index.html"
-        title_str = f"{h1_name} — Sorting Geography"
+        rel = f"{lang_folder}countries/{iso_lower}/index.html"
+        title_str = f_fill(s["sheetTitleShort"], country=h1_name)
         subnav_html = ""
+        see_all_txt = f_fill(s["sheetSeeAllFacts"], count=str(full_fact_count), country=cname_prose)
+        showing_txt = f_fill(s["sheetShowingHighlights"], shown=str(len(spec["shown_axes"])), country=cname_prose)
         closing_html = (
             '<div class="a-closing">'
-            f'<p class="a-more"><a class="a-more-link" href="./all/">See all {full_fact_count} facts about {e(cname_prose)}</a></p>'
-            f'<p class="a-how">Showing {len(spec["shown_axes"])} highlights for {e(cname_prose)}. '
-            f'Rank counts from the highest value among the countries that have data: '
-            f'1st is the most. Ties share a rank. Data version {bundle["vnum"]}, {e(bundle["vdate"])}.</p>'
+            f'<p class="a-more"><a class="a-more-link" href="./all/">{e(see_all_txt)}</a></p>'
+            f'<p class="a-how">{e(showing_txt)} {e(how_footnote)}</p>'
             '</div>'
         )
     else:
-        rel = f"countries/{iso_lower}/all/index.html"
-        title_str = f"All facts about {head_prose} — Sorting Geography"
+        rel = f"{lang_folder}countries/{iso_lower}/all/index.html"
+        title_str = f_fill(s["sheetTitleFull"], country=head_prose)
         subnav_html = (
-            '\n<nav class="a-subnav" aria-label="Country sheet view">\n'
+            f'\n<nav class="a-subnav" aria-label="{e(s["sheetSubnavAria"], quote=True)}">\n'
             '  <div class="a-subnav-in">\n'
-            f'    <a class="a-back-summary" href="../">{ic_back()}Back to the summary</a>\n'
+            f'    <a class="a-back-summary" href="../">{ic_back()}{e(s["sheetBackToSummary"])}</a>\n'
             '  </div>\n'
             '</nav>'
         )
-        closing_html = (
-            f'<p class="a-how">Rank counts from the highest value among the countries that have data: '
-            f'1st is the most. Ties share a rank. Data version {bundle["vnum"]}, {e(bundle["vdate"])}.</p>'
-        )
+        closing_html = f'<p class="a-how">{e(how_footnote)}</p>'
 
     if n_have_all == n_all_axes:
-        play_count_line = f"The game has figures for {e(cname_prose)} on all {n_all_axes} questions."
+        play_count_line = f_fill(s["sheetPlayCardCountAll"], country=cname_prose, total=str(n_all_axes))
     else:
-        play_count_line = f"The game has figures for {e(cname_prose)} on {n_have_all} of its {n_all_axes} questions."
+        play_count_line = f_fill(s["sheetPlayCardCountPartial"], country=cname_prose, have=str(n_have_all), total=str(n_all_axes))
+    play_heading = f_fill(s["sheetPlayCardHeading"], country=cname_prose)
     play_html = (
         f'<div class="card a-play">'
-        f'<h3>Sort {e(cname_prose)} against four others</h3>'
-        f'<p>{play_count_line}</p>'
+        f'<h3>{e(play_heading)}</h3>'
+        f'<p>{e(play_count_line)}</p>'
         f'<!-- launch:sheet-play --><!-- /launch:sheet-play -->'
         f'</div>'
     )
 
-    desc = (
-        f"Real, sourced facts and world rankings for {head_prose} from Sorting Geography: "
-        f"size, borders, people, economy, food and energy."
-    )
+    desc = f_fill(s["sheetMetaDescription"], country=head_prose)
+    app_title_html = e(app_arb.get("appTitle", "Sorting Geography")).replace(" ", "&nbsp;")
+    alts_html = sheet_alternates_html(lang, iso_lower, layout, served_langs if served_langs is not None else [])
     raw_html = f"""<!doctype html>
-<html lang="en">
+<html lang="{e(lang)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -2031,28 +2598,28 @@ def render_sheet(
 <meta name="description" content="{e(desc, quote=True)}">
 <!-- seo:head --><!-- /seo:head -->
 <meta name="robots" content="noindex,follow">
-<link rel="stylesheet" href="{asset_prefix}style.css">
+<link rel="stylesheet" href="{sr}style.css">{alts_html}
 </head>
 <body>
 <header class="hd">
   <div class="hd-in">
-    <a class="wm" href="{asset_prefix}">{ic_globe("ic wm-ic")}<span>Sorting&nbsp;Geography</span></a>
+    <a class="wm" href="{lr}">{ic_globe("ic wm-ic")}<span>{app_title_html}</span></a>
     <nav class="hd-links">
-      <a href="{asset_prefix}#how-to-play">How to play</a>
-      <a href="{asset_prefix}#daily">Daily</a>
-      <a href="{asset_prefix}#faq">FAQ</a>
+      <a href="{lr}#how-to-play">{e(s["navHowToPlay"])}</a>
+      <a href="{lr}#daily">{e(s["siteNavDaily"])}</a>
+      <a href="{lr}#faq">{e(s["navFaq"])}</a>
     </nav>
     <div class="hd-end">
-      <a class="btn btn-sm only-pre" href="{asset_prefix}#notify">Get notified</a>
-      <a class="btn btn-sm only-post" href="{asset_prefix}#launch">Get the app</a>
+      <a class="btn btn-sm only-pre" href="{lr}#notify">{e(s["navGetNotified"])}</a>
+      <a class="btn btn-sm only-post" href="{lr}#launch">{e(s["navGetTheApp"])}</a>
     </div>
   </div>
 </header>
 
 <div class="fromgame">
   <div class="fromgame-in">
-    <a href="{asset_prefix}">{ic_back()}Back to the game</a>
-    <span>Opened from the game</span>
+    <a href="{lr}">{ic_back()}{e(s["sheetFromGameBack"])}</a>
+    <span>{e(s["sheetFromGameStatus"])}</span>
   </div>
 </div>{subnav_html}
 
@@ -2077,17 +2644,17 @@ def render_sheet(
 <footer class="ft">
   <div class="ft-in">
     <div class="ft-brand">
-      <a class="wm" href="{asset_prefix}">{ic_globe("ic wm-ic")}<span>Sorting&nbsp;Geography</span></a>
+      <a class="wm" href="{lr}">{ic_globe("ic wm-ic")}<span>{app_title_html}</span></a>
     </div>
     <nav class="ft-links">
-      <a href="{asset_prefix}#faq">FAQ</a>
-      <a href="{asset_prefix}credits.html">Data sources</a>
-      <a href="{asset_prefix}press/">Press</a>
-      <a href="{asset_prefix}support/">Support</a>
-      <a href="{asset_prefix}privacy/">Privacy</a>
-      <a href="{asset_prefix}terms/">Terms</a>
+      <a href="{lr}#faq">{e(s["navFaq"])}</a>
+      <a href="{sr}credits.html">{e(s["navDataSources"])}</a>
+      <a href="{sr}press/">{e(s["navPress"])}</a>
+      <a href="{lr}support/">{e(s["navSupport"])}</a>
+      <a href="{lr}privacy/">{e(s["navPrivacy"])}</a>
+      <a href="{sr}terms/">{e(s["navTerms"])}</a>
     </nav>
-    <p class="ft-fam">Part of the Sorting family, with Sorting History.</p>
+    <p class="ft-fam">{e(s["footerFamily"])}</p>
   </div>
 </footer>
 </body>
@@ -2095,15 +2662,16 @@ def render_sheet(
 """
     # Fill seo:head and launch:sheet-play regions cleanly using the site's builders.
     ms = build_launch.release_ms(root)
-    gen_launch = build_launch.regions(ms, lang="en", root=root, root_prefix=asset_prefix)
+    gen_launch = build_launch.regions(ms, lang=lang, root=root, root_prefix=sr, lang_prefix=lr)
     rendered = build_launch.render(raw_html, gen_launch, rel)
-    rendered = build_seo.render(rel, rendered)
+    rendered = build_seo.render(rel, rendered, root=root)
 
     manifest_entry = {
         "shown_axes": spec["shown_axes"],
         "boards": manifest_boards,
         "values": {
             ax: {
+                "name": card["name"],
                 "val": card["val"],
                 "unit": card["unit"],
                 "rank": card["rank"],
@@ -2146,8 +2714,10 @@ class _SheetHTMLParser(HTMLParser):
         self.all_data_axes: list[str] = []
 
         # Security / SEO / Overflow
+        self.html_lang = ""
         self.has_noindex_follow = False
         self.canonical_hrefs: list[str] = []
+        self.hreflangs: list[tuple[str, str]] = []
         self.has_viewport = False
         self.disallowed_scripts: list[str] = []
         self.external_resources: list[str] = []
@@ -2271,6 +2841,9 @@ class _SheetHTMLParser(HTMLParser):
             if val and THIRD_PARTY_FONT_RE.search(val):
                 self.third_party_fonts.append(val)
 
+        if tag == "html" and not self.html_lang:
+            self.html_lang = attr_map.get("lang", "").strip()
+
         if tag == "meta":
             mname = attr_map.get("name", "").strip().lower()
             mcontent = attr_map.get("content", "").strip()
@@ -2282,9 +2855,14 @@ class _SheetHTMLParser(HTMLParser):
         elif tag == "link":
             rels = set(attr_map.get("rel", "").lower().split())
             href = attr_map.get("href", "").strip()
+            hreflang = attr_map.get("hreflang", "").strip()
             if rels == {"canonical"}:
                 if href:
                     self.canonical_hrefs.append(href)
+            elif rels == {"alternate"} and hreflang and href:
+                self.hreflangs.append((hreflang, href))
+                if not href.startswith(SITE + "/"):
+                    self.external_resources.append(href)
             elif href and _is_external_or_data_url(href):
                 self.external_resources.append(href)
 
@@ -2355,10 +2933,11 @@ class _SheetHTMLParser(HTMLParser):
                 self._in_main_depth = depth
                 self.main_order = self._order
             if tag == "section" and "a-fs" in classes:
-                if attr_map.get("id", "").startswith("sec-"):
+                has_sec_id = attr_map.get("id", "").startswith("sec-")
+                if has_sec_id:
                     self.last_fact_section_order = self._order
                 if self._cur_section is None:
-                    self._cur_section = [depth, [], 0]
+                    self._cur_section = [depth, [], 0, has_sec_id]
             if tag == "div" and ("a-side-play" in classes or "a-play" in classes) and self.play_card_order is None:
                 self.play_card_order = self._order
             if tag == "div" and "a-play" in classes and self._in_play_depth is None:
@@ -2556,7 +3135,9 @@ class _SheetHTMLParser(HTMLParser):
                 h2_txt = " ".join("".join(self._in_h2[1]).split())
                 if self._cur_section is not None and not self._cur_section[1]:
                     self._cur_section[1].append(h2_txt)
-                if h2_txt.startswith("Where ") and h2_txt.endswith(" stands out"):
+                    if not self._cur_section[3]:
+                        self.standout_headings.append(h2_txt)
+                elif h2_txt.startswith("Where ") and h2_txt.endswith(" stands out"):
                     self.standout_headings.append(h2_txt)
                 self._in_h2 = None
             if self._cur_section is not None and self._cur_section[0] == depth:
@@ -2746,8 +3327,61 @@ def _parse_sheet_html(page: str) -> _SheetHTMLParser:
     return parser
 
 
+def manifest_rel(lang: str) -> str:
+    return MANIFEST_FILE if lang == "en" else f"src/sheets_manifest_{lang}.json"
+
+
+def manifest_path(lang: str, root: pathlib.Path, out_dir: pathlib.Path | None) -> pathlib.Path:
+    if out_dir is not None:
+        fname = "sheets_manifest.json" if lang == "en" else f"sheets_manifest_{lang}.json"
+        return out_dir / fname
+    return root / manifest_rel(lang)
+
+
+def _raw_arb_messages(lang: str, root: pathlib.Path) -> dict[str, str] | None:
+    p = site_i18n.arb_path(lang, root)
+    if not p.is_file():
+        return None
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return None
+    return {k: v for k, v in raw.items() if not k.startswith("@") and isinstance(v, str)}
+
+
+def lang_has_all_sheet_keys(lang: str, root: pathlib.Path) -> bool:
+    msgs = _raw_arb_messages(lang, root)
+    return msgs is not None and site_i18n.has_sheets(msgs)
+
+
+def sheet_languages_to_build(root: pathlib.Path = ROOT) -> list[str]:
+    """Return ['en'] plus every language in sheets_published whose site ARB has all SHEET_KEYS."""
+    langs = ["en"]
+    for lg in site_i18n.sheets_published(root):
+        if lang_has_all_sheet_keys(lg, root):
+            langs.append(lg)
+    return langs
+
+
+def _sheets_assetsignore_text(root: pathlib.Path, built_langs: list[str]) -> str:
+    """Return .assetsignore keeping every non-sheet-hold line and holding /<folder>countries/ for built-but-unserved languages."""
+    p = root / ".assetsignore"
+    managed_subpaths = {f"{site_i18n.folder(lg)}countries" for lg in site_i18n.GAME_LOCALES}
+    lines = [
+        ln for ln in (p.read_text(encoding="utf-8").splitlines() if p.exists() else [])
+        if ln.strip().strip("/") not in managed_subpaths
+    ]
+    served_set = set(site_i18n.sheets_served(root))
+    held_subpaths = [
+        f"/{site_i18n.folder(lg)}countries/"
+        for lg in built_langs
+        if lg != "en" and lg not in served_set
+    ]
+    return "\n".join(lines + held_subpaths) + "\n"
+
+
 def _check_assetsignore(root: pathlib.Path) -> list[str]:
-    """Fail if .assetsignore does not exclude .gitignore, .neon-test.sh, or any root dotfile (Finding 1)."""
+    """Fail if .assetsignore does not exclude dotfiles or disagrees with held/served translated country sheets."""
     p = root / ".assetsignore"
     if not p.is_file():
         return [".assetsignore is missing"]
@@ -2766,11 +3400,45 @@ def _check_assetsignore(root: pathlib.Path) -> list[str]:
         if name.startswith(".") and name != ".well-known":
             if name not in entries and not has_dot_glob:
                 bad.append(f".assetsignore: dotfile {name!r} at site root is not ignored")
+    if (root / site_i18n.LANGS_FILE).is_file():
+        try:
+            served_set = set(site_i18n.sheets_served(root))
+            built_langs = sheet_languages_to_build(root)
+        except SystemExit as e:
+            bad.append(str(e))
+            return bad
+        for lg in built_langs:
+            if lg == "en":
+                continue
+            sub = f"{site_i18n.folder(lg)}countries/"
+            ignored_flag = site_i18n.is_assetsignored(f"{sub}index.html", entries)
+            if lg not in served_set and not ignored_flag:
+                bad.append(
+                    f".assetsignore: {lg} country sheets are held (not in sheets_served) "
+                    f"but '/{sub}' is not ignored"
+                )
+            elif lg in served_set and ignored_flag:
+                bad.append(
+                    f".assetsignore: {lg} country sheets are in sheets_served "
+                    f"but '/{sub}' is still ignored"
+                )
     return bad
 
 
-def _check_page_security_and_seo(rel: str, want_canon: str, parsed: _SheetHTMLParser) -> list[str]:
+def _check_page_security_and_seo(
+    rel: str,
+    want_canon: str,
+    parsed: _SheetHTMLParser,
+    *,
+    lang: str = "en",
+    iso: str = "",
+    layout: str = "short",
+    served_langs: list[str] | None = None,
+) -> list[str]:
     bad: list[str] = []
+
+    if parsed.html_lang and parsed.html_lang != lang:
+        bad.append(f'{rel}: <html lang="{parsed.html_lang}"> != expected {lang!r}')
 
     # 1. noindex,follow
     if not parsed.has_noindex_follow:
@@ -2779,6 +3447,18 @@ def _check_page_security_and_seo(rel: str, want_canon: str, parsed: _SheetHTMLPa
     # 2. self-canonical
     if parsed.canonical_hrefs != [want_canon]:
         bad.append(f"{rel}: missing or wrong self-canonical {want_canon} (got {parsed.canonical_hrefs!r})")
+
+    # 2b. hreflang alternates (only en + sheets_served; held pages carry none)
+    if served_langs is not None and iso:
+        if served_langs and (lang == "en" or lang in served_langs):
+            want_hl = [
+                (lg, sheet_page_url(lg, iso, layout))
+                for lg in ["en", *served_langs]
+            ] + [("x-default", sheet_page_url("en", iso, layout))]
+        else:
+            want_hl = []
+        if parsed.hreflangs != want_hl:
+            bad.append(f"{rel}: hreflang alternates {parsed.hreflangs!r} != expected {want_hl!r}")
 
     # 3. No scripts of any kind (no third-party scripts, no inline scripts)
     for sc in parsed.disallowed_scripts:
@@ -2802,8 +3482,17 @@ def _check_page_security_and_seo(rel: str, want_canon: str, parsed: _SheetHTMLPa
     return bad
 
 
-def _check_fromgame_bar(rel: str, parsed: _SheetHTMLParser, want_href: str) -> list[str]:
-    """Both short and full pages must have the .fromgame bar before <main> with one 'Back to the game' link."""
+def _check_fromgame_bar(
+    rel: str,
+    parsed: _SheetHTMLParser,
+    want_href: str,
+    *,
+    lang: str = "en",
+    site_strings: dict[str, str] | None = None,
+) -> list[str]:
+    """Both short and full pages must have the .fromgame bar before <main> with one localized back link."""
+    s = site_strings if site_strings is not None else site_i18n.strings(lang)
+    want_text = s["sheetFromGameBack"]
     bad: list[str] = []
     if not parsed.fromgame_present:
         bad.append(f"{rel}: missing 'Back to the game' bar (.fromgame)")
@@ -2821,18 +3510,43 @@ def _check_fromgame_bar(rel: str, parsed: _SheetHTMLParser, want_href: str) -> l
         href, text = parsed.fromgame_links[0]
         if href != want_href:
             bad.append(f"{rel}: 'Back to the game' link href {href!r} must be {want_href!r}")
-        if text != "Back to the game":
-            bad.append(f"{rel}: 'Back to the game' link text {text!r} != 'Back to the game'")
+        if text != want_text:
+            bad.append(f"{rel}: 'Back to the game' link text {text!r} != {want_text!r}")
     return bad
 
 
-def _check_short_no_nodata(rel: str, parsed: _SheetHTMLParser) -> list[str]:
+def _check_short_no_nodata(
+    rel: str,
+    parsed: _SheetHTMLParser,
+    *,
+    site_strings: dict[str, str] | None = None,
+) -> list[str]:
     """Short pages must never show a 'No data' / 'Not ranked' fact card."""
+    nodata_val = site_strings["sheetNoData"] if site_strings else "No data"
+    nodata_rank = site_strings["sheetNotRanked"] if site_strings else "Not ranked"
     bad: list[str] = []
     for card in parsed.facts:
-        if card["is_nodata"]:
+        if card["is_nodata"] or card["val"] == nodata_val or card["rank"] == nodata_rank:
             bad.append(f"{rel}: short page must not show a 'No data' fact card ({card['ax']!r})")
     return bad
+
+
+def _template_to_regex(template: str, fixed: dict[str, str], groups: tuple[str, ...]) -> re.Pattern[str]:
+    """Compile an ARB template with fixed literal substitutions and numeric capture groups."""
+    tokens = re.split(r"(\{[A-Za-z]+\})", template)
+    parts: list[str] = []
+    for tok in tokens:
+        if len(tok) > 2 and tok[0] == "{" and tok[-1] == "}":
+            name = tok[1:-1]
+            if name in fixed:
+                parts.append(re.escape(fixed[name]))
+            elif name in groups:
+                parts.append(rf"(?P<{name}>\d+)")
+            else:
+                parts.append(re.escape(tok))
+        else:
+            parts.append(re.escape(tok))
+    return re.compile("^" + "".join(parts) + "$")
 
 
 def _check_country_wording(
@@ -2842,40 +3556,68 @@ def _check_country_wording(
     layout: str,
     parsed: _SheetHTMLParser,
     shown_count: int | None = None,
+    *,
+    lang: str = "en",
+    site_strings: dict[str, str] | None = None,
+    tz_label: str | None = None,
 ) -> list[str]:
-    """Verify bare <h1>, 'the'/'The' before country names in running prose, hero label, standout placement, and play card wording."""
+    """Verify bare <h1>, localized prose/headings, hero time-zone label, standout placement, and play card wording."""
+    s = site_strings if site_strings is not None else site_i18n.strings(lang)
     bad: list[str] = []
-    cname_prose = country_in_prose(iso, cname)
-    cname_start = country_in_prose(iso, cname, start=True)
-    want_h1 = AbbrevExpander().expand(cname)
+    cname_prose = country_in_prose(iso, cname, lang=lang)
+    cname_start = country_in_prose(iso, cname, start=True, lang=lang)
+    want_h1 = AbbrevExpander().expand(cname) if lang == "en" else cname
 
     if parsed.h1_text != want_h1:
         bad.append(f"{rel}: <h1> {parsed.h1_text!r} != bare country name {want_h1!r}")
 
-    if "Time zones" in parsed.meta_labels:
-        bad.append(f"{rel}: hero card uses 'Time zones' instead of 'Time-zone regions'")
-    if "Time-zone regions" not in parsed.meta_labels:
-        bad.append(f"{rel}: hero card is missing 'Time-zone regions' label")
+    if lang == "en":
+        if "Time zones" in parsed.meta_labels:
+            bad.append(f"{rel}: hero card uses 'Time zones' instead of 'Time-zone regions'")
+        if "Time-zone regions" not in parsed.meta_labels:
+            bad.append(f"{rel}: hero card is missing 'Time-zone regions' label")
+    elif tz_label:
+        if tz_label not in parsed.meta_labels:
+            bad.append(f"{rel}: hero card is missing localized time-zone label {tz_label!r} (got {parsed.meta_labels!r})")
+        if "Time-zone regions" in parsed.meta_labels or "Time zones" in parsed.meta_labels:
+            bad.append(f"{rel}: hero card leaked English time-zone label onto {lang} page")
 
-    want_play_h3 = f"Sort {cname_prose} against four others"
+    want_play_h3 = site_i18n.fill(s["sheetPlayCardHeading"], country=cname_prose)
     if parsed.play_h3_text != want_play_h3:
         bad.append(f"{rel}: play card heading {parsed.play_h3_text!r} != {want_play_h3!r}")
 
-    want_play_prefix = f"The game has figures for {cname_prose} on "
-    matching_play = [p for p in parsed.play_p_texts if p.startswith(want_play_prefix)]
-    if not matching_play:
-        bad.append(f"{rel}: play card missing sentence starting with {want_play_prefix!r} (got {parsed.play_p_texts!r})")
-    else:
-        for p in matching_play:
-            m_same = re.search(r"\bon (\d+) of its \1 questions\.", p)
-            if m_same:
-                bad.append(
-                    f"{rel}: play card uses awkward 'on {m_same.group(1)} of its {m_same.group(1)} questions.' "
-                    f"(use 'on all {m_same.group(1)} questions.')"
-                )
+    re_all = _template_to_regex(s["sheetPlayCardCountAll"], {"country": cname_prose}, ("total",))
+    re_partial = _template_to_regex(s["sheetPlayCardCountPartial"], {"country": cname_prose}, ("have", "total"))
+    matched_any = False
+    for p in parsed.play_p_texts:
+        if re_all.fullmatch(p):
+            matched_any = True
+        else:
+            mp = re_partial.fullmatch(p)
+            if mp:
+                matched_any = True
+                if mp.group("have") == mp.group("total"):
+                    if lang == "en":
+                        bad.append(
+                            f"{rel}: play card uses awkward 'on {mp.group('have')} of its {mp.group('total')} questions.' "
+                            f"(use 'on all {mp.group('total')} questions.')"
+                        )
+                    else:
+                        bad.append(
+                            f"{rel}: play card uses awkward partial phrasing for all {mp.group('total')} questions ({p!r})"
+                        )
+    if not matched_any:
+        if lang == "en":
+            want_play_prefix = f"The game has figures for {cname_prose} on "
+            bad.append(f"{rel}: play card missing sentence starting with {want_play_prefix!r} (got {parsed.play_p_texts!r})")
+        else:
+            bad.append(
+                f"{rel}: play card missing expected question-count sentence for {cname_prose!r} "
+                f"(got {parsed.play_p_texts!r})"
+            )
 
     if layout == "short":
-        want_standout = f"Where {cname_prose} stands out"
+        want_standout = site_i18n.fill(s["sheetStandoutHeading"], country=cname_prose)
         if parsed.boards:
             if parsed.standout_headings != [want_standout]:
                 bad.append(f"{rel}: short page standout heading {parsed.standout_headings!r} != [{want_standout!r}]")
@@ -2883,14 +3625,14 @@ def _check_country_wording(
             if parsed.standout_headings:
                 bad.append(f"{rel}: short page has standout heading {parsed.standout_headings!r} with no mini-boards")
         if shown_count is not None:
-            want_how_prefix = f"Showing {shown_count} highlights for {cname_prose}."
+            want_how_prefix = site_i18n.fill(s["sheetShowingHighlights"], shown=str(shown_count), country=cname_prose)
             if not parsed.how_text.startswith(want_how_prefix):
                 bad.append(f"{rel}: short page .a-how text must start with {want_how_prefix!r} (got {parsed.how_text[:80]!r})")
     else:
         if parsed.standout_headings or parsed.has_standout_boards or parsed.boards:
             bad.append(f"{rel}: full page must not include 'Where ... stands out' section or mini-boards")
 
-    if iso.upper() in COUNTRIES_WITH_THE:
+    if lang == "en" and iso.upper() in COUNTRIES_WITH_THE:
         if parsed.map_caption_text.startswith(f"{cname} "):
             bad.append(f"{rel}: map caption starts with bare {cname!r} instead of {cname_start!r}")
         if iso.upper() == "NL" and parsed.map_caption_text.startswith("European Netherlands "):
@@ -2899,8 +3641,18 @@ def _check_country_wording(
     return bad
 
 
-def _check_short_closing(rel: str, parsed: _SheetHTMLParser, iso: str, cname: str, full_fact_count: int) -> list[str]:
+def _check_short_closing(
+    rel: str,
+    parsed: _SheetHTMLParser,
+    iso: str,
+    cname: str,
+    full_fact_count: int,
+    *,
+    lang: str = "en",
+    site_strings: dict[str, str] | None = None,
+) -> list[str]:
     """Short page closing area must sit after the last fact section, before the play card, with exactly one link to ./all/."""
+    s = site_strings if site_strings is not None else site_i18n.strings(lang)
     bad: list[str] = []
     if not parsed.closing_present:
         bad.append(f"{rel}: short page is missing closing area (.a-closing) with link to './all/'")
@@ -2927,14 +3679,24 @@ def _check_short_closing(rel: str, parsed: _SheetHTMLParser, iso: str, cname: st
         href, text = parsed.closing_links[0]
         if href != "./all/":
             bad.append(f"{rel}: short page closing link href {href!r} must be './all/'")
-        want_text = f"See all {full_fact_count} facts about {country_in_prose(iso, cname)}"
+        want_text = site_i18n.fill(
+            s["sheetSeeAllFacts"], count=str(full_fact_count), country=country_in_prose(iso, cname, lang=lang)
+        )
         if text != want_text:
             bad.append(f"{rel}: short page closing link text {text!r} != {want_text!r}")
     return bad
 
 
-def _check_full_back_link(rel: str, parsed: _SheetHTMLParser) -> list[str]:
-    """Full page must have a 'Back to the summary' link to '../' at the top under the back-to-game bar."""
+def _check_full_back_link(
+    rel: str,
+    parsed: _SheetHTMLParser,
+    *,
+    lang: str = "en",
+    site_strings: dict[str, str] | None = None,
+) -> list[str]:
+    """Full page must have a localized back-to-summary link to '../' at the top under the back-to-game bar."""
+    s = site_strings if site_strings is not None else site_i18n.strings(lang)
+    want_text = s["sheetBackToSummary"]
     bad: list[str] = []
     if not parsed.subnav_present:
         bad.append(f"{rel}: full page is missing 'Back to the summary' bar (.a-subnav)")
@@ -2957,8 +3719,8 @@ def _check_full_back_link(rel: str, parsed: _SheetHTMLParser) -> list[str]:
         href, text = parsed.subnav_links[0]
         if href != "../":
             bad.append(f"{rel}: full page back-to-summary link href {href!r} must be '../'")
-        if text != "Back to the summary":
-            bad.append(f"{rel}: full page back-to-summary link text {text!r} != 'Back to the summary'")
+        if text != want_text:
+            bad.append(f"{rel}: full page back-to-summary link text {text!r} != {want_text!r}")
     if not parsed.how_present:
         bad.append(f"{rel}: full page is missing closing .a-how line")
     if parsed.how_links:
@@ -2966,8 +3728,13 @@ def _check_full_back_link(rel: str, parsed: _SheetHTMLParser) -> list[str]:
     return bad
 
 
-def _check_page_abbreviations(rel: str, parsed: _SheetHTMLParser) -> list[str]:
-    """Fail if any known abbreviation appears unexpanded or before its full (short) introduction (Finding 8)."""
+def _check_page_abbreviations(rel: str, parsed: _SheetHTMLParser, *, lang: str = "en") -> list[str]:
+    """Fail if any known English abbreviation appears unexpanded or before its full (short) introduction (Finding 8).
+
+    Applies to English pages only; non-English pages use the game's *UnitsFull keys on first use (verified via card/board titles).
+    """
+    if lang != "en":
+        return []
     bad: list[str] = []
     text = parsed.main_visible_text
     first_pos: dict[str, int] = {}
@@ -3114,9 +3881,12 @@ def _check_boards(
     label: str,
     card_vals: dict[str, str] | None = None,
     card_ranks: dict[str, str] | None = None,
+    *,
+    lang: str = "en",
 ) -> list[str]:
     """Verify mini-board distinct-rank values (Finding 2), capped decimals, card rank agreement, and exact rows/units/sources (Finding 5)."""
     bad: list[str] = []
+    dsep = _decimal_sep_for(lang)
     for b in got_boards:
         rows = b["rows"]
         for i in range(len(rows)):
@@ -3132,16 +3902,24 @@ def _check_boards(
                 row_max_dec = 4
             elif "billion" in rv:
                 row_max_dec = 3
+            elif lang != "en" and re.search(r"[^\d\s.,%<>+\-\u00a0\u202f]", rv):
+                # Compact localized scale word (e.g. Milliarden, Billionen, milliards, 兆, 億, трлн)
+                row_max_dec = 4
             else:
-                m_num = re.search(r"-?\d+(?:,\d+)*(?:\.\d+)?", rv)
-                num_v = abs(float(m_num.group(0).replace(",", ""))) if m_num else 1.0
+                cleaned = rv.replace("\u00a0", "").replace("\u202f", "").replace(" ", "")
+                if dsep == ",":
+                    cleaned = cleaned.replace(".", "").replace(",", ".")
+                else:
+                    cleaned = cleaned.replace(",", "")
+                m_num = re.search(r"-?\d+(?:\.\d+)?", cleaned)
+                num_v = abs(float(m_num.group(0))) if m_num else 1.0
                 if 0 < num_v < 0.01:
                     row_max_dec = 4
                 elif 0 < num_v < 0.1:
                     row_max_dec = 3
                 else:
                     row_max_dec = 2
-            got_dec = _formatted_decimals(rv)
+            got_dec = _formatted_decimals(rv, lang)
             if got_dec > row_max_dec:
                 bad.append(
                     f"{rel}: mini-board {b['ax']!r} value {rv!r} has {got_dec} decimals "
@@ -3185,20 +3963,34 @@ def _check_boards(
     return bad
 
 
-def _check_card_fields(rel: str, ax: str, got: dict, exp: dict, label: str) -> list[str]:
+def _check_card_fields(
+    rel: str,
+    ax: str,
+    got: dict,
+    exp: dict,
+    label: str,
+    *,
+    lang: str = "en",
+    site_strings: dict[str, str] | None = None,
+) -> list[str]:
+    s = site_strings if site_strings is not None else site_i18n.strings(lang)
+    nodata_val = s["sheetNoData"]
+    nodata_rank = s["sheetNotRanked"]
     bad: list[str] = []
     if not isinstance(exp, dict):
         return [f"{rel}: {ax} {label} entry is missing or invalid"]
     for req_key in ("val", "rank", "unit", "src_text", "url"):
         if req_key not in exp or not isinstance(exp[req_key], str):
             bad.append(f"{rel}: {ax} {label} entry is missing required field {req_key!r}")
+    if "name" in exp and isinstance(exp["name"], str) and got["name"] != exp["name"]:
+        bad.append(f"{rel}: {ax} name {got['name']!r} != {label} name {exp['name']!r}")
     if "val" in exp and isinstance(exp["val"], str) and got["val"] != exp["val"]:
         bad.append(f"{rel}: {ax} value {got['val']!r} != {label} value {exp['val']!r}")
     if "rank" in exp and isinstance(exp["rank"], str) and got["rank"] != exp["rank"]:
         bad.append(f"{rel}: {ax} rank {got['rank']!r} != {label} rank {exp['rank']!r}")
-    if exp.get("nodata") and (got["val"] != "No data" or got["rank"] != "Not ranked"):
+    if exp.get("nodata") and (got["val"] != nodata_val or got["rank"] != nodata_rank):
         bad.append(
-            f"{rel}: {ax} has no data and must read 'No data' / 'Not ranked', not {got['val']!r} / {got['rank']!r}"
+            f"{rel}: {ax} has no data and must read {nodata_val!r} / {nodata_rank!r}, not {got['val']!r} / {got['rank']!r}"
         )
     if "unit" in exp and isinstance(exp["unit"], str) and got["unit"] != exp["unit"]:
         bad.append(f"{rel}: {ax} unit {got['unit']!r} != {label} unit {exp['unit']!r}")
@@ -3228,8 +4020,17 @@ def _check_no_empty_sections_or_bad_literals(rel: str, parsed: _SheetHTMLParser)
     return bad
 
 
-def _check_map_toggle(rel: str, parsed: _SheetHTMLParser) -> list[str]:
+def _check_map_toggle(
+    rel: str,
+    parsed: _SheetHTMLParser,
+    *,
+    lang: str = "en",
+    site_strings: dict[str, str] | None = None,
+) -> list[str]:
     """Verify the script-free HTML/CSS close-up <-> world map toggle, aria-label, SVGs, and captions."""
+    s = site_strings if site_strings is not None else site_i18n.strings(lang)
+    want_local = s["sheetMapHintLocal"]
+    want_world = s["sheetMapHintWorld"]
     bad: list[str] = []
     if len(parsed.map_toggle_inputs) != 1:
         bad.append(f"{rel}: expected 1 map view toggle checkbox (.map-in), found {len(parsed.map_toggle_inputs)}")
@@ -3245,10 +4046,10 @@ def _check_map_toggle(rel: str, parsed: _SheetHTMLParser) -> list[str]:
         bad.append(f"{rel}: map view is missing close-up SVG (.map-local)")
     if not parsed.has_map_world_svg:
         bad.append(f"{rel}: map view is missing world SVG (.map-world)")
-    if parsed.map_hint_local_text != MAP_HINT_LOCAL:
-        bad.append(f"{rel}: close-up map hint {parsed.map_hint_local_text!r} != {MAP_HINT_LOCAL!r}")
-    if parsed.map_hint_world_text != MAP_HINT_WORLD:
-        bad.append(f"{rel}: world map hint {parsed.map_hint_world_text!r} != {MAP_HINT_WORLD!r}")
+    if parsed.map_hint_local_text != want_local:
+        bad.append(f"{rel}: close-up map hint {parsed.map_hint_local_text!r} != {want_local!r}")
+    if parsed.map_hint_world_text != want_world:
+        bad.append(f"{rel}: world map hint {parsed.map_hint_world_text!r} != {want_world!r}")
     return bad
 
 
@@ -3268,14 +4069,21 @@ def _check_single_page(
     full_fact_count: int,
     fromgame_href: str,
     ref_note: str = "",
+    lang: str = "en",
+    site_strings: dict[str, str] | None = None,
+    tz_label: str | None = None,
+    served_langs: list[str] | None = None,
 ) -> list[str]:
+    s = site_strings if site_strings is not None else site_i18n.strings(lang)
     bad: list[str] = []
-    bad += _check_page_security_and_seo(rel, want_canon, parsed)
+    bad += _check_page_security_and_seo(
+        rel, want_canon, parsed, lang=lang, iso=iso, layout=layout, served_langs=served_langs
+    )
     bad += _check_page_overflow(rel, parsed)
-    bad += _check_page_abbreviations(rel, parsed)
-    bad += _check_fromgame_bar(rel, parsed, fromgame_href)
+    bad += _check_page_abbreviations(rel, parsed, lang=lang)
+    bad += _check_fromgame_bar(rel, parsed, fromgame_href, lang=lang, site_strings=s)
     bad += _check_no_empty_sections_or_bad_literals(rel, parsed)
-    bad += _check_map_toggle(rel, parsed)
+    bad += _check_map_toggle(rel, parsed, lang=lang, site_strings=s)
 
     # Check every data-axis attribute (both fact rows and standout mini-boards, any quote style)
     for ax in sorted(set(parsed.all_data_axes)):
@@ -3305,8 +4113,10 @@ def _check_single_page(
     if layout == "short":
         card_vals = {ax: c["val"] for ax, c in rendered_map.items()}
         card_ranks = {ax: c["rank"] for ax, c in rendered_map.items()}
-        bad += _check_boards(rel, parsed.boards, want_boards, label, card_vals=card_vals, card_ranks=card_ranks)
-        bad += _check_short_no_nodata(rel, parsed)
+        bad += _check_boards(
+            rel, parsed.boards, want_boards, label, card_vals=card_vals, card_ranks=card_ranks, lang=lang
+        )
+        bad += _check_short_no_nodata(rel, parsed, site_strings=s)
         if len(rendered) == 0:
             bad.append(f"{rel}: short page has 0 facts")
         if len(rendered) > SHORT_MAX_FACTS:
@@ -3321,10 +4131,13 @@ def _check_single_page(
                 bad.append(f"{rel}: missing short-page axis/axes {missing_ax[:5]} ({len(missing_ax)} total)")
             if extra_ax:
                 bad.append(f"{rel}: unexpected short-page axis/axes {extra_ax[:5]} ({len(extra_ax)} total)")
-        bad += _check_short_closing(rel, parsed, iso, cname, full_fact_count)
+        bad += _check_short_closing(rel, parsed, iso, cname, full_fact_count, lang=lang, site_strings=s)
         bad += _check_country_wording(
             rel, iso, cname, layout, parsed,
             shown_count=len(expected_short) if isinstance(expected_short, list) else len(rendered),
+            lang=lang,
+            site_strings=s,
+            tz_label=tz_label,
         )
     else:
         if want_boards:
@@ -3335,18 +4148,19 @@ def _check_single_page(
             bad.append(f"{rel}: missing allowed axis/axes {missing_ax[:5]} ({len(missing_ax)} total)")
         if extra_ax:
             bad.append(f"{rel}: unexpected axis/axes {extra_ax[:5]} ({len(extra_ax)} total)")
-        bad += _check_full_back_link(rel, parsed)
-        bad += _check_country_wording(rel, iso, cname, layout, parsed)
+        bad += _check_full_back_link(rel, parsed, lang=lang, site_strings=s)
+        bad += _check_country_wording(rel, iso, cname, layout, parsed, lang=lang, site_strings=s, tz_label=tz_label)
 
+    override_foreign_born = s["sheetAxisOverrideForeignBornShare"]
     for ax, got_card in rendered_map.items():
-        if ax in SHEET_NAME_OVERRIDES and got_card["name"] != SHEET_NAME_OVERRIDES[ax]:
-            bad.append(f"{rel}: {ax} label {got_card['name']!r} != {SHEET_NAME_OVERRIDES[ax]!r}")
+        if ax == "foreign_born_share_pct" and got_card["name"] != override_foreign_born:
+            bad.append(f"{rel}: {ax} label {got_card['name']!r} != {override_foreign_born!r}")
         if ax not in want_vals:
             bad.append(f"{rel}: {label} is missing values entry for rendered axis {ax!r}")
             continue
         if layout == "short" and isinstance(want_vals[ax], dict) and want_vals[ax].get("nodata"):
             bad.append(f"{rel}: short page axis {ax!r} has no data in {label}")
-        bad += _check_card_fields(rel, ax, got_card, want_vals[ax], label)
+        bad += _check_card_fields(rel, ax, got_card, want_vals[ax], label, lang=lang, site_strings=s)
 
     notes = parsed.consistency_notes
     for rule_id in want_entry.get("consistency_rules") or []:
@@ -3357,57 +4171,57 @@ def _check_single_page(
     return bad
 
 
-def check(
-    root: pathlib.Path = ROOT,
-    out_dir: pathlib.Path | None = None,
+def _check_lang_offline(
+    lang: str,
+    root: pathlib.Path,
+    target_dir: pathlib.Path,
+    out_dir: pathlib.Path | None,
+    deny_list: dict[str, str],
+    served_langs: list[str],
 ) -> list[str]:
-    """Offline CI check: verifies both short and full sheets for every roster country against manifest, facts.json, deny-list, sitemap, .assetsignore, flags, abbreviations, and overflow rules."""
     bad: list[str] = []
-    bad += _check_assetsignore(root)
-    bad += _check_sheet_css_overflow(root)
-    try:
-        deny_list = load_deny_list(root)
-    except SheetError as e:
-        return [str(e)]
-
-    target_dir = out_dir if out_dir is not None else root
-    # Fail closed: when --out is specified, never fall back to src/sheets_manifest.json (Finding 4).
-    mp = (out_dir / "sheets_manifest.json") if out_dir is not None else (root / MANIFEST_FILE)
+    mp = manifest_path(lang, root, out_dir)
+    m_label = manifest_rel(lang)
     if not mp.is_file():
         return [f"{mp} is missing; run scripts/build_sheets.py --game <path>"]
     manifest = json.loads(mp.read_text(encoding="utf-8"))
 
-    roster_list, site_list, list_errs = manifest_countries_lists(manifest, label=MANIFEST_FILE)
+    roster_list, site_list, list_errs = manifest_countries_lists(manifest, label=m_label)
     bad += list_errs
     expected_countries = sorted(set(roster_list) | set(site_list))
     if not expected_countries:
         return bad
 
-    # Verify website country count matches src/facts.json ("countries": 195) on root checks
     is_custom_out = out_dir is not None and out_dir.resolve() != root.resolve()
     facts_path = root / FACTS_FILE
-    if not is_custom_out and facts_path.is_file():
+    if lang == "en" and not is_custom_out and facts_path.is_file():
         facts_countries = json.loads(facts_path.read_text(encoding="utf-8")).get("countries")
         if isinstance(facts_countries, int) and len(site_list) != facts_countries:
             bad.append(
-                f"{MANIFEST_FILE}: website set has {len(site_list)} countries != {FACTS_FILE} countries ({facts_countries})"
+                f"{m_label}: website set has {len(site_list)} countries != {FACTS_FILE} countries ({facts_countries})"
             )
+
+    try:
+        s = site_i18n.strings(lang, root)
+    except SystemExit as e:
+        return [str(e)]
+    tz_label = manifest.get("tz_label")
 
     policy: dict[str, str] = manifest.get("axis_policy") or {}
     m_countries: dict[str, dict] = manifest.get("countries") or {}
     expected_axes = sorted(ax for ax, st in policy.items() if st == "allowed" and ax not in deny_list)
 
-    # Check exact set of short and full pages on disk matches the roster/website country set
-    cdir = target_dir / "countries"
+    lang_folder = site_i18n.folder(lang)
+    cdir = target_dir / f"{lang_folder}countries"
     on_disk_short = sorted(
         p.parent.name for p in cdir.glob("*/index.html")
     ) if cdir.is_dir() else []
     missing_short = sorted(set(expected_countries) - set(on_disk_short))
     extra_short = sorted(set(on_disk_short) - set(expected_countries))
     if missing_short:
-        bad.append(f"countries/: missing sheet(s) for {missing_short}")
+        bad.append(f"{lang_folder}countries/: missing sheet(s) for {missing_short}")
     if extra_short:
-        bad.append(f"countries/: unexpected sheet(s) outside roster: {extra_short}")
+        bad.append(f"{lang_folder}countries/: unexpected sheet(s) outside roster: {extra_short}")
 
     on_disk_full = sorted(
         p.parent.parent.name for p in cdir.glob("*/all/index.html")
@@ -3415,45 +4229,41 @@ def check(
     missing_full = sorted(set(expected_countries) - set(on_disk_full))
     extra_full = sorted(set(on_disk_full) - set(expected_countries))
     if missing_full:
-        bad.append(f"countries/: missing full sheet(s) (all/) for {missing_full}")
+        bad.append(f"{lang_folder}countries/: missing full sheet(s) (all/) for {missing_full}")
     if extra_full:
-        bad.append(f"countries/: unexpected full sheet(s) (all/) outside roster: {extra_full}")
+        bad.append(f"{lang_folder}countries/: unexpected full sheet(s) (all/) outside roster: {extra_full}")
 
-    # Every country in the website set must have its flag SVG on disk
-    if is_custom_out:
-        try:
-            target_dir.resolve().relative_to(root.resolve())
+    if lang == "en":
+        if is_custom_out:
+            try:
+                target_dir.resolve().relative_to(root.resolve())
+                flags_dir = root / "images" / "flags"
+            except ValueError:
+                flags_dir = target_dir / "images" / "flags"
+        else:
             flags_dir = root / "images" / "flags"
-        except ValueError:
-            flags_dir = target_dir / "images" / "flags"
-    else:
-        flags_dir = root / "images" / "flags"
-    missing_flags = [iso for iso in expected_countries if not (flags_dir / f"{iso}.svg").is_file()]
-    if missing_flags:
-        bad.append(f"images/flags/: missing flag SVG(s) for {missing_flags[:10]} ({len(missing_flags)} total)")
+        missing_flags = [iso for iso in expected_countries if not (flags_dir / f"{iso}.svg").is_file()]
+        if missing_flags:
+            bad.append(f"images/flags/: missing flag SVG(s) for {missing_flags[:10]} ({len(missing_flags)} total)")
 
-    # Country sheets (short or full) must never appear in sitemap.xml
-    sm = root / "sitemap.xml"
-    if sm.is_file() and "/countries/" in sm.read_text(encoding="utf-8"):
-        bad.append("sitemap.xml: lists /countries/ URL(s); country sheets are noindex and must stay out of sitemap.xml")
-
+    # fromgame link points to language root: ../../ on short, ../../../ on full
     short_fromgame_href = _asset_prefix_for(root, out_dir if is_custom_out else None, base_depth=2)
     full_fromgame_href = _asset_prefix_for(root, out_dir if is_custom_out else None, base_depth=3)
 
     for iso in expected_countries:
         if iso not in m_countries:
-            bad.append(f"{MANIFEST_FILE}: missing entry for {iso}")
+            bad.append(f"{m_label}: missing entry for {iso}")
             continue
         centry = m_countries[iso]
         cname = centry.get("name")
         if not isinstance(cname, str) or not cname:
-            bad.append(f"{MANIFEST_FILE}: missing 'name' for {iso}")
+            bad.append(f"{m_label}: missing 'name' for {iso}")
             continue
         full_entry = centry.get("full")
         short_entry = centry.get("short")
         full_count = centry.get("full_fact_count")
         if not isinstance(full_count, int) or full_count <= 0:
-            bad.append(f"{MANIFEST_FILE}: missing or invalid 'full_fact_count' for {iso}")
+            bad.append(f"{m_label}: missing or invalid 'full_fact_count' for {iso}")
             full_count = len(expected_axes)
         elif isinstance(full_entry, dict) and isinstance(full_entry.get("values"), dict):
             want_data_count = sum(
@@ -3462,11 +4272,10 @@ def check(
             )
             if full_count != want_data_count:
                 bad.append(
-                    f"{MANIFEST_FILE}: {iso} full_fact_count={full_count} != full facts with data ({want_data_count})"
+                    f"{m_label}: {iso} full_fact_count={full_count} != full facts with data ({want_data_count})"
                 )
 
-        # Full page first so we can also verify short page's <N> matches actual full page facts with data
-        rel_full = f"countries/{iso}/all/index.html"
+        rel_full = f"{lang_folder}countries/{iso}/all/index.html"
         p_full = target_dir / rel_full
         actual_full_facts: int | None = None
         if p_full.is_file():
@@ -3478,7 +4287,7 @@ def check(
                 )
             bad += _check_single_page(
                 rel_full,
-                f"{SITE}/countries/{iso}/all/",
+                sheet_page_url(lang, iso, "full"),
                 parsed_full,
                 "full",
                 policy,
@@ -3490,16 +4299,20 @@ def check(
                 cname=cname,
                 full_fact_count=full_count,
                 fromgame_href=full_fromgame_href,
+                lang=lang,
+                site_strings=s,
+                tz_label=tz_label,
+                served_langs=served_langs,
             )
 
-        rel_short = f"countries/{iso}/index.html"
+        rel_short = f"{lang_folder}countries/{iso}/index.html"
         p_short = target_dir / rel_short
         if p_short.is_file():
             parsed_short = _parse_sheet_html(p_short.read_text(encoding="utf-8"))
             want_n = actual_full_facts if actual_full_facts is not None else full_count
             bad += _check_single_page(
                 rel_short,
-                f"{SITE}/countries/{iso}/",
+                sheet_page_url(lang, iso, "short"),
                 parsed_short,
                 "short",
                 policy,
@@ -3511,7 +4324,62 @@ def check(
                 cname=cname,
                 full_fact_count=want_n,
                 fromgame_href=short_fromgame_href,
+                lang=lang,
+                site_strings=s,
+                tz_label=tz_label,
+                served_langs=served_langs,
             )
+
+    return bad
+
+
+def check(
+    root: pathlib.Path = ROOT,
+    out_dir: pathlib.Path | None = None,
+) -> list[str]:
+    """Offline CI check: verifies both short and full sheets for every roster country across English and built translated languages."""
+    bad: list[str] = []
+    bad += _check_assetsignore(root)
+    bad += _check_sheet_css_overflow(root)
+    try:
+        deny_list = load_deny_list(root)
+    except SheetError as e:
+        return [str(e)]
+
+    target_dir = out_dir if out_dir is not None else root
+
+    # Country sheets (short or full, any language) must never appear in sitemap.xml
+    sm = root / "sitemap.xml"
+    if sm.is_file() and "/countries/" in sm.read_text(encoding="utf-8"):
+        bad.append("sitemap.xml: lists /countries/ URL(s); country sheets are noindex and must stay out of sitemap.xml")
+
+    try:
+        sheets_pub = site_i18n.sheets_published(root)
+        served_langs = site_i18n.sheets_served(root)
+    except SystemExit as e:
+        return bad + [str(e)]
+
+    built_langs = ["en"]
+    for lg in sheets_pub:
+        if lang_has_all_sheet_keys(lg, root):
+            built_langs.append(lg)
+        else:
+            if lg in served_langs:
+                bad.append(f"{lg}: in sheets_served but site ARB is missing sheet* keys")
+            cdir = target_dir / f"{site_i18n.folder(lg)}countries"
+            if cdir.is_dir() and any(cdir.rglob("*.html")):
+                bad.append(f"{site_i18n.folder(lg)}countries/: built on disk despite missing sheet* keys in site ARB")
+
+    # Refuse stray <lang>/countries/ folders for languages not in sheets_published
+    built_set = set(built_langs)
+    for lg in site_i18n.GAME_LOCALES:
+        if lg not in built_set:
+            cdir = target_dir / f"{site_i18n.folder(lg)}countries"
+            if cdir.is_dir() and any(cdir.rglob("*.html")):
+                bad.append(f"{site_i18n.folder(lg)}countries/: country sheets exist for {lg}, which is not built/published")
+
+    for lang in built_langs:
+        bad += _check_lang_offline(lang, root, target_dir, out_dir, deny_list, served_langs)
 
     return bad
 
@@ -3540,7 +4408,7 @@ def check_game(
     countries_ref: str | None = None,
     out_dir: pathlib.Path | None = None,
 ) -> list[str]:
-    """Live check against the game repo: every roster country (short + full), dataset values, mini-boards, units/sources, web_republish policy, FR-55, links, and kCountrySheetCountries."""
+    """Live check against the game repo: every roster country (short + full) across English and built languages."""
     bad: list[str] = []
     try:
         deny_list = load_deny_list(root)
@@ -3550,7 +4418,7 @@ def check_game(
         return [str(e)]
 
     target_dir = out_dir if out_dir is not None else root
-    mp = (out_dir / "sheets_manifest.json") if out_dir is not None else (root / MANIFEST_FILE)
+    mp = manifest_path("en", root, out_dir)
     site_countries: list[str] = []
     if mp.is_file():
         manifest = json.loads(mp.read_text(encoding="utf-8"))
@@ -3588,63 +4456,85 @@ def check_game(
                 f"(only in game: {only_game}, only in site: {only_site})"
             )
 
-    # Check both short and full sheets for every roster country directly against live dataset.json, web_republish and allowlist
+    try:
+        built_langs = sheet_languages_to_build(root)
+        served_langs = site_i18n.sheets_served(root)
+    except SystemExit as e:
+        return bad + [str(e)]
+
     is_custom_out = out_dir is not None and out_dir.resolve() != root.resolve()
     short_fromgame_href = _asset_prefix_for(root, out_dir if is_custom_out else None, base_depth=2)
     full_fromgame_href = _asset_prefix_for(root, out_dir if is_custom_out else None, base_depth=3)
     policy = bundle["policy"]
     expected_axes = bundle["published_axes"]
-    for iso in roster:
-        full_spec = compute_sheet_expectation(bundle, iso, layout="full")
-        short_spec = compute_sheet_expectation(bundle, iso, layout="short")
-        cname = full_spec["cname"]
-        full_count = sum(1 for card in full_spec["cards"].values() if not card["nodata"])
 
-        rel_full = f"countries/{iso}/all/index.html"
-        p_full = target_dir / rel_full
-        if not p_full.is_file():
-            bad.append(f"{rel_full}: missing")
-        else:
-            parsed_full = _parse_sheet_html(p_full.read_text(encoding="utf-8"))
-            bad += _check_single_page(
-                rel_full,
-                f"{SITE}/countries/{iso}/all/",
-                parsed_full,
-                "full",
-                policy,
-                deny_list,
-                expected_axes,
-                _spec_to_want_entry(full_spec),
-                f"{ref} dataset",
-                iso=iso,
-                cname=cname,
-                full_fact_count=full_count,
-                fromgame_href=full_fromgame_href,
-                ref_note=ref,
-            )
+    for lang in built_langs:
+        try:
+            lang_ctx = build_lang_context(bundle, lang, root)
+        except (SheetError, SystemExit) as e:
+            bad.append(str(e))
+            continue
+        s = lang_ctx["site_strings"]
+        lang_folder = site_i18n.folder(lang)
+        for iso in roster:
+            full_spec = compute_sheet_expectation(bundle, iso, layout="full", lang=lang, lang_ctx=lang_ctx)
+            short_spec = compute_sheet_expectation(bundle, iso, layout="short", lang=lang, lang_ctx=lang_ctx)
+            cname = full_spec["cname"]
+            full_count = sum(1 for card in full_spec["cards"].values() if not card["nodata"])
 
-        rel_short = f"countries/{iso}/index.html"
-        p_short = target_dir / rel_short
-        if not p_short.is_file():
-            bad.append(f"{rel_short}: missing")
-        else:
-            parsed_short = _parse_sheet_html(p_short.read_text(encoding="utf-8"))
-            bad += _check_single_page(
-                rel_short,
-                f"{SITE}/countries/{iso}/",
-                parsed_short,
-                "short",
-                policy,
-                deny_list,
-                expected_axes,
-                _spec_to_want_entry(short_spec),
-                f"{ref} dataset",
-                iso=iso,
-                cname=cname,
-                full_fact_count=full_count,
-                fromgame_href=short_fromgame_href,
-                ref_note=ref,
-            )
+            rel_full = f"{lang_folder}countries/{iso}/all/index.html"
+            p_full = target_dir / rel_full
+            if not p_full.is_file():
+                bad.append(f"{rel_full}: missing")
+            else:
+                parsed_full = _parse_sheet_html(p_full.read_text(encoding="utf-8"))
+                bad += _check_single_page(
+                    rel_full,
+                    sheet_page_url(lang, iso, "full"),
+                    parsed_full,
+                    "full",
+                    policy,
+                    deny_list,
+                    expected_axes,
+                    _spec_to_want_entry(full_spec),
+                    f"{ref} dataset",
+                    iso=iso,
+                    cname=cname,
+                    full_fact_count=full_count,
+                    fromgame_href=full_fromgame_href,
+                    ref_note=ref,
+                    lang=lang,
+                    site_strings=s,
+                    tz_label=full_spec["tz_label"],
+                    served_langs=served_langs,
+                )
+
+            rel_short = f"{lang_folder}countries/{iso}/index.html"
+            p_short = target_dir / rel_short
+            if not p_short.is_file():
+                bad.append(f"{rel_short}: missing")
+            else:
+                parsed_short = _parse_sheet_html(p_short.read_text(encoding="utf-8"))
+                bad += _check_single_page(
+                    rel_short,
+                    sheet_page_url(lang, iso, "short"),
+                    parsed_short,
+                    "short",
+                    policy,
+                    deny_list,
+                    expected_axes,
+                    _spec_to_want_entry(short_spec),
+                    f"{ref} dataset",
+                    iso=iso,
+                    cname=cname,
+                    full_fact_count=full_count,
+                    fromgame_href=short_fromgame_href,
+                    ref_note=ref,
+                    lang=lang,
+                    site_strings=s,
+                    tz_label=short_spec["tz_label"],
+                    served_langs=served_langs,
+                )
 
     # Also verify offline checks (manifest, sitemap, .assetsignore, flags, etc.) stay in sync
     bad += check(root, out_dir=out_dir)
@@ -3673,9 +4563,6 @@ def build(
     bundle = load_game_bundle(game, ref, deny_list)
     countries = roster_countries(bundle)
 
-    # When --countries-ref is explicitly given, enforce exact match with kCountrySheetCountries (fail closed).
-    # Otherwise, build all roster countries from --ref and note any difference vs kCountrySheetCountries
-    # (`--check --game` always fails closed on any difference).
     if countries_ref is not None:
         require_ref(game, countries_ref)
         dart = game_show(game, countries_ref, SHEET_URL_DART)
@@ -3699,81 +4586,142 @@ def build(
                     f"vs {len(countries)} in roster; run --check --game once the game branch updates it"
                 )
 
+    try:
+        sheets_pub = site_i18n.sheets_published(root)
+        served_langs = site_i18n.sheets_served(root)
+    except SystemExit as e:
+        raise SheetError(str(e))
+
+    built_langs: list[str] = ["en"]
+    skipped_langs: list[str] = []
+    for lg in sheets_pub:
+        if lang_has_all_sheet_keys(lg, root):
+            built_langs.append(lg)
+        else:
+            if lg in served_langs:
+                raise SheetError(f"{lg}: listed in sheets_served but site ARB is missing sheet* keys")
+            skipped_langs.append(lg)
+    if skipped_langs:
+        print(f"note skipped sheet languages with incomplete site ARB sheet* keys: {', '.join(skipped_langs)}")
+
     target_dir = out_dir if out_dir is not None else root
     is_custom_out = out_dir is not None and out_dir.resolve() != root.resolve()
-    short_prefix = _asset_prefix_for(root, out_dir if is_custom_out else None, base_depth=2)
-    full_prefix = _asset_prefix_for(root, out_dir if is_custom_out else None, base_depth=3)
 
-    manifest_countries: dict[str, dict] = {}
     all_flags: set[str] = set()
-    short_pages_out: dict[str, str] = {}
-    full_pages_out: dict[str, str] = {}
-
-    for iso in countries:
-        full_html, full_entry, full_flags, cname = render_sheet(
-            bundle, iso, root, layout="full", asset_prefix=full_prefix,
-        )
-        full_fact_count = sum(1 for v in full_entry["values"].values() if not v["nodata"])
-        short_html, short_entry, short_flags, _ = render_sheet(
-            bundle, iso, root, layout="short", asset_prefix=short_prefix, full_fact_count=full_fact_count,
-        )
-        short_pages_out[iso] = short_html
-        full_pages_out[iso] = full_html
-        manifest_countries[iso] = {
-            "name": cname,
-            "full_fact_count": full_fact_count,
-            "short": short_entry,
-            "full": full_entry,
-        }
-        all_flags.update(full_flags)
-        all_flags.update(short_flags)
-
-    # Validate site CSS/.assetsignore and every generated page (short and full) BEFORE writing anything (fail closed).
-    problems = _check_assetsignore(root) + _check_sheet_css_overflow(root)
+    per_lang_out: dict[str, dict] = {}
+    problems = _check_sheet_css_overflow(root)
     policy = bundle["policy"]
     expected_axes = bundle["published_axes"]
-    for iso in countries:
-        cname = manifest_countries[iso]["name"]
-        full_count = manifest_countries[iso]["full_fact_count"]
 
-        rel_short = f"countries/{iso}/index.html"
-        parsed_short = _parse_sheet_html(short_pages_out[iso])
-        problems += _check_single_page(
-            rel_short,
-            f"{SITE}/countries/{iso}/",
-            parsed_short,
-            "short",
-            policy,
-            deny_list,
-            expected_axes,
-            manifest_countries[iso]["short"],
-            f"{ref} dataset",
-            iso=iso,
-            cname=cname,
-            full_fact_count=full_count,
-            fromgame_href=short_prefix,
-            ref_note=ref,
-        )
-        rel_full = f"countries/{iso}/all/index.html"
-        parsed_full = _parse_sheet_html(full_pages_out[iso])
-        problems += _check_single_page(
-            rel_full,
-            f"{SITE}/countries/{iso}/all/",
-            parsed_full,
-            "full",
-            policy,
-            deny_list,
-            expected_axes,
-            manifest_countries[iso]["full"],
-            f"{ref} dataset",
-            iso=iso,
-            cname=cname,
-            full_fact_count=full_count,
-            fromgame_href=full_prefix,
-            ref_note=ref,
-        )
+    for lang in built_langs:
+        try:
+            lang_ctx = build_lang_context(bundle, lang, root)
+        except SystemExit as e:
+            raise SheetError(str(e))
+        extra_depth = 0 if lang == "en" else 1
+        short_site_root = _asset_prefix_for(root, out_dir if is_custom_out else None, base_depth=2 + extra_depth)
+        full_site_root = _asset_prefix_for(root, out_dir if is_custom_out else None, base_depth=3 + extra_depth)
+        short_lang_root = _asset_prefix_for(root, out_dir if is_custom_out else None, base_depth=2)
+        full_lang_root = _asset_prefix_for(root, out_dir if is_custom_out else None, base_depth=3)
+
+        manifest_countries: dict[str, dict] = {}
+        short_pages_out: dict[str, str] = {}
+        full_pages_out: dict[str, str] = {}
+        lang_folder = site_i18n.folder(lang)
+        s = lang_ctx["site_strings"]
+        tz_label = lang_ctx["app_arb"].get("sortAxisTimeZonesUnits", "Time-zone regions")
+
+        for iso in countries:
+            full_html, full_entry, full_flags, cname = render_sheet(
+                bundle, iso, root, layout="full",
+                site_root=full_site_root, lang_root=full_lang_root,
+                lang=lang, served_langs=served_langs, lang_ctx=lang_ctx,
+            )
+            full_fact_count = sum(1 for v in full_entry["values"].values() if not v["nodata"])
+            short_html, short_entry, short_flags, _ = render_sheet(
+                bundle, iso, root, layout="short",
+                site_root=short_site_root, lang_root=short_lang_root,
+                full_fact_count=full_fact_count,
+                lang=lang, served_langs=served_langs, lang_ctx=lang_ctx,
+            )
+            short_pages_out[iso] = short_html
+            full_pages_out[iso] = full_html
+            manifest_countries[iso] = {
+                "name": cname,
+                "full_fact_count": full_fact_count,
+                "short": short_entry,
+                "full": full_entry,
+            }
+            all_flags.update(full_flags)
+            all_flags.update(short_flags)
+
+            rel_short = f"{lang_folder}countries/{iso}/index.html"
+            parsed_short = _parse_sheet_html(short_html)
+            problems += _check_single_page(
+                rel_short,
+                sheet_page_url(lang, iso, "short"),
+                parsed_short,
+                "short",
+                policy,
+                deny_list,
+                expected_axes,
+                short_entry,
+                f"{ref} dataset",
+                iso=iso,
+                cname=cname,
+                full_fact_count=full_fact_count,
+                fromgame_href=short_lang_root,
+                ref_note=ref,
+                lang=lang,
+                site_strings=s,
+                tz_label=tz_label,
+                served_langs=served_langs,
+            )
+            rel_full = f"{lang_folder}countries/{iso}/all/index.html"
+            parsed_full = _parse_sheet_html(full_html)
+            problems += _check_single_page(
+                rel_full,
+                sheet_page_url(lang, iso, "full"),
+                parsed_full,
+                "full",
+                policy,
+                deny_list,
+                expected_axes,
+                full_entry,
+                f"{ref} dataset",
+                iso=iso,
+                cname=cname,
+                full_fact_count=full_fact_count,
+                fromgame_href=full_lang_root,
+                ref_note=ref,
+                lang=lang,
+                site_strings=s,
+                tz_label=tz_label,
+                served_langs=served_langs,
+            )
+
+        per_lang_out[lang] = {
+            "lang_ctx": lang_ctx,
+            "tz_label": tz_label,
+            "short_pages": short_pages_out,
+            "full_pages": full_pages_out,
+            "manifest_countries": manifest_countries,
+        }
+
+    # Check non-sheet dotfile rules in .assetsignore before writing anything
+    if not is_custom_out:
+        ai_path = root / ".assetsignore"
+        if not ai_path.is_file():
+            problems.append(".assetsignore is missing")
     if problems:
         raise SheetError("refusing to write invalid sheet:\n  " + "\n  ".join(problems))
+
+    # Update .assetsignore with /<folder>countries/ for built-but-unserved languages (root builds only)
+    if not is_custom_out:
+        ai_path = root / ".assetsignore"
+        want_ai = _sheets_assetsignore_text(root, built_langs)
+        if not ai_path.exists() or set(ai_path.read_text(encoding="utf-8").split()) != set(want_ai.split()):
+            ai_path.write_text(want_ai, encoding="utf-8")
 
     # Copy referenced flag SVGs from the game repo at ref.
     if is_custom_out:
@@ -3793,47 +4741,48 @@ def build(
         if not dest.exists() or dest.read_bytes() != svg_bytes:
             dest.write_bytes(svg_bytes)
 
-    # Remove any stale flag SVGs only when building into root itself.
     if not is_custom_out:
         for existing in list(flags_dir.glob("*.svg")):
             if existing.stem not in all_flags:
                 existing.unlink()
 
-    # Write all short and full HTML sheets (2 per roster country).
-    for iso in countries:
-        short_dest = target_dir / "countries" / iso / "index.html"
-        short_dest.parent.mkdir(parents=True, exist_ok=True)
-        short_dest.write_text(short_pages_out[iso], encoding="utf-8")
-
-        full_dest = target_dir / "countries" / iso / "all" / "index.html"
-        full_dest.parent.mkdir(parents=True, exist_ok=True)
-        full_dest.write_text(full_pages_out[iso], encoding="utf-8")
-
-    # Remove any stray country folders outside the roster.
-    cdir = target_dir / "countries"
     countries_set = set(countries)
-    if cdir.is_dir():
-        for sub in list(cdir.iterdir()):
-            if sub.is_dir() and sub.name not in countries_set:
-                shutil.rmtree(sub)
+    for lang in built_langs:
+        info = per_lang_out[lang]
+        lang_folder = site_i18n.folder(lang)
+        cdir = target_dir / f"{lang_folder}countries"
+        for iso in countries:
+            short_dest = cdir / iso / "index.html"
+            short_dest.parent.mkdir(parents=True, exist_ok=True)
+            short_dest.write_text(info["short_pages"][iso], encoding="utf-8")
 
-    # Write offline verification manifest (in src/ for root builds, or <out>/sheets_manifest.json for --out).
-    manifest = {
-        "dataset_version": bundle["version"],
-        "version_num": bundle["vnum"],
-        "version_date": bundle["vdate"],
-        "roster_countries": list(countries),
-        "countries_list": list(countries),
-        "axis_policy": bundle["policy"],
-        "denied_axes": sorted(deny_list),
-        "published_axes": bundle["published_axes"],
-        "countries": manifest_countries,
-    }
-    manifest_dest = (target_dir / "sheets_manifest.json") if is_custom_out else (root / MANIFEST_FILE)
-    manifest_dest.write_text(
-        json.dumps(manifest, sort_keys=True, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
+            full_dest = cdir / iso / "all" / "index.html"
+            full_dest.parent.mkdir(parents=True, exist_ok=True)
+            full_dest.write_text(info["full_pages"][iso], encoding="utf-8")
+
+        if cdir.is_dir():
+            for sub in list(cdir.iterdir()):
+                if sub.is_dir() and sub.name not in countries_set:
+                    shutil.rmtree(sub)
+
+        manifest = {
+            "lang": lang,
+            "dataset_version": bundle["version"],
+            "version_num": bundle["vnum"],
+            "version_date": info["lang_ctx"]["vdate"],
+            "tz_label": info["tz_label"],
+            "roster_countries": list(countries),
+            "countries_list": list(countries),
+            "axis_policy": bundle["policy"],
+            "denied_axes": sorted(deny_list),
+            "published_axes": bundle["published_axes"],
+            "countries": info["manifest_countries"],
+        }
+        manifest_dest = manifest_path(lang, root, target_dir if is_custom_out else None)
+        manifest_dest.write_text(
+            json.dumps(manifest, sort_keys=True, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
 
     # Run offline check immediately to guarantee our own output passes.
     problems = check(root, out_dir=(target_dir if is_custom_out else None))
@@ -3842,8 +4791,8 @@ def build(
 
     dest_note = f" -> {target_dir}" if is_custom_out else ""
     print(
-        f"ok   built {len(countries)} country sheets x 2 (short + all/{dest_note}, "
-        f"{len(bundle['published_axes'])} allowed axes, "
+        f"ok   built {len(countries)} country sheets x 2 x {len(built_langs)} lang(s) {built_langs} "
+        f"(short + all/{dest_note}, {len(bundle['published_axes'])} allowed axes, "
         f"{sum(1 for v in bundle['policy'].values() if v != 'allowed')} not allowed, "
         f"{len(deny_list)} denied, {len(all_flags)} flags, {bundle['version']})"
     )

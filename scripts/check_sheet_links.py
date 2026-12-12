@@ -38,7 +38,12 @@ import re
 import subprocess
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+HERE = pathlib.Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+import site_i18n  # noqa: E402
+
+ROOT = HERE.parent
 SHEET_URL_DART = "app/lib/play/country_sheet_url.dart"
 ROSTER = "pipeline/roster/countries.json"
 CONST = re.compile(r"^\s*const\s+Set<String>\s+kCountrySheetLanguages\s*=\s*<String>\{([^}]*)\}\s*;", re.M)
@@ -168,7 +173,35 @@ def _check(game: pathlib.Path, ref: str, root: pathlib.Path) -> list[str]:
         return [f"{SHEET_URL_DART} at {ref}: kCountrySheetCountries names unknown roster code(s): {unknown}"]
     isos = sorted(countries)
     bad = []
+    ignored_entries = site_i18n.assetsignore_entries(root)
+    langs_file = root / site_i18n.LANGS_FILE
+    if langs_file.is_file():
+        try:
+            sheets_pub = set(site_i18n.sheets_published(root))
+            sheets_srv = set(site_i18n.sheets_served(root))
+        except SystemExit as e:
+            return [str(e)]
+    else:
+        sheets_pub = None
+        sheets_srv = None
     for lang in langs:
+        if lang != "en":
+            if site_i18n.is_assetsignored(f"{lang}/countries/index.html", ignored_entries):
+                bad.append(
+                    f"the game links {lang} sheets, but /{lang}/countries/ is held in .assetsignore"
+                )
+            if sheets_pub is not None and sheets_srv is not None:
+                canonical = site_i18n.locale_from_folder(lang)
+                if canonical is None or canonical not in sheets_pub:
+                    bad.append(
+                        f"the game links {lang} sheets, but {canonical or lang!r} is not in "
+                        f"{site_i18n.LANGS_FILE} sheets_published (not built)"
+                    )
+                elif canonical not in sheets_srv:
+                    bad.append(
+                        f"the game links {lang} sheets, but {canonical!r} is held (in sheets_published "
+                        f"but not sheets_served in {site_i18n.LANGS_FILE})"
+                    )
         missing = [iso for iso in isos if not (root / sheet_path(lang, iso)).is_file()]
         if missing:
             bad.append(f"the game links {lang} sheets, but {len(missing)} of {len(isos)} are not on the "

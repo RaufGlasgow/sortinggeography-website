@@ -381,6 +381,84 @@ def run_mutations() -> None:
 
     mut_case("hand-edit og:locale in press/index.html (stale region)", stale_region, expect_red=True, use_full_check=True)
 
+    # Translated country sheets: reciprocal hreflang (served), og:locale=de_DE, BreadcrumbList -> /de/,
+    # held translated sheet carries no hreflang, and broken reciprocity goes red.
+    def test_translated_sheet_seo() -> None:
+        tmp = make_fixture(now_ms=pre_ms)
+        try:
+            en_short = (tmp / "countries/fr/index.html").read_text(encoding="utf-8")
+            en_full = (tmp / "countries/fr/all/index.html").read_text(encoding="utf-8")
+            short_alts = (
+                '\n<link rel="alternate" hreflang="en" href="https://sortinggeography.com/countries/fr/">'
+                '\n<link rel="alternate" hreflang="de" href="https://sortinggeography.com/de/countries/fr/">'
+                '\n<link rel="alternate" hreflang="x-default" href="https://sortinggeography.com/countries/fr/">'
+            )
+            full_alts = (
+                '\n<link rel="alternate" hreflang="en" href="https://sortinggeography.com/countries/fr/all/">'
+                '\n<link rel="alternate" hreflang="de" href="https://sortinggeography.com/de/countries/fr/all/">'
+                '\n<link rel="alternate" hreflang="x-default" href="https://sortinggeography.com/countries/fr/all/">'
+            )
+            (tmp / "countries/fr/index.html").write_text(
+                en_short.replace('<link rel="stylesheet" href="../../style.css">', '<link rel="stylesheet" href="../../style.css">' + short_alts, 1),
+                encoding="utf-8",
+            )
+            (tmp / "countries/fr/all/index.html").write_text(
+                en_full.replace('<link rel="stylesheet" href="../../../style.css">', '<link rel="stylesheet" href="../../../style.css">' + full_alts, 1),
+                encoding="utf-8",
+            )
+            de_short_p = tmp / "de/countries/fr/index.html"
+            de_full_p = tmp / "de/countries/fr/all/index.html"
+            de_short_p.parent.mkdir(parents=True, exist_ok=True)
+            de_full_p.parent.mkdir(parents=True, exist_ok=True)
+            de_short_p.write_text(
+                en_short.replace('<html lang="en">', '<html lang="de">', 1)
+                .replace('<link rel="stylesheet" href="../../style.css">', '<link rel="stylesheet" href="../../../style.css">' + short_alts, 1),
+                encoding="utf-8",
+            )
+            de_full_p.write_text(
+                en_full.replace('<html lang="en">', '<html lang="de">', 1)
+                .replace('<link rel="stylesheet" href="../../../style.css">', '<link rel="stylesheet" href="../../../../style.css">' + full_alts, 1),
+                encoding="utf-8",
+            )
+            # Held translated sheet (ja) carries NO hreflang alternates.
+            ja_short_p = tmp / "ja/countries/fr/index.html"
+            ja_short_p.parent.mkdir(parents=True, exist_ok=True)
+            ja_short_p.write_text(
+                en_short.replace('<html lang="en">', '<html lang="ja">', 1)
+                .replace('<link rel="stylesheet" href="../../style.css">', '<link rel="stylesheet" href="../../../style.css">', 1),
+                encoding="utf-8",
+            )
+            build_seo.build(tmp, now_ms=pre_ms)
+            errs = build_seo.check(tmp, now_ms=pre_ms)
+            de_text = de_short_p.read_text(encoding="utf-8")
+            de_blocks, _ = build_seo._extract_ld_blocks(de_text)
+            crumb = find_node(de_blocks[0], "BreadcrumbList")
+            ok_served = (
+                not errs
+                and '<meta property="og:locale" content="de_DE">' in de_text
+                and crumb["itemListElement"][0]["item"] == "https://sortinggeography.com/de/"
+            )
+            record(
+                "fixture",
+                ok_served,
+                "served translated country sheets pass hreflang reciprocity, og:locale=de_DE, /de/ breadcrumb; held sheet has no hreflang"
+                + ("" if ok_served else f" (errs={errs[:2]})"),
+            )
+
+            # Mutate: drop hreflang="de" from English short sheet -> reciprocity check goes RED.
+            (tmp / "countries/fr/index.html").write_text(
+                (tmp / "countries/fr/index.html").read_text(encoding="utf-8").replace(
+                    '<link rel="alternate" hreflang="de" href="https://sortinggeography.com/de/countries/fr/">', "", 1
+                ),
+                encoding="utf-8",
+            )
+            broken = build_seo.reciprocity(tmp)
+            record("mutate", bool(broken), f"{'red  ' if broken else 'green'} non-reciprocal hreflang between /countries/fr/ and /de/countries/fr/")
+        finally:
+            shutil.rmtree(tmp)
+
+    test_translated_sheet_seo()
+
 
 if __name__ == "__main__":
     test_build_og_image()

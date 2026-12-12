@@ -272,6 +272,73 @@ test('serveAsset preserves ?from=app across trailing-slash redirects on country 
   assert.equal(res.headers.get('Cache-Control'), 'private, no-store');
 });
 
+test('serveAsset handles ?from=app on translated country pages (/de/countries/* and /es-419/countries/*/all/)', async () => {
+  for (const [pageUrl, relHref, wantHref, untouchedHref] of [
+    ['https://sortinggeography.com/de/countries/fr/?from=app', './all/', '/de/countries/fr/all/?from=app', '../../privacy/'],
+    ['https://sortinggeography.com/es-419/countries/fr/all/?from=app', '../', '/es-419/countries/fr/?from=app', '../../../privacy/'],
+  ]) {
+    const handlers = new Map();
+    globalThis.HTMLRewriter = class {
+      onDocument() { return this; }
+      on(selector, handler) { handlers.set(selector, handler); return this; }
+      transform(res) { return res; }
+    };
+    try {
+      const env = { ASSETS: { fetch: async () => htmlResponse() } };
+      const req = new Request(pageUrl, { headers: { Accept: 'text/html' } });
+      const res = await serveAsset(req, env, AFTER);
+      assert.equal(res.headers.get('Cache-Control'), 'private, no-store', pageUrl);
+      assert.equal(res.headers.get('ETag'), null, pageUrl);
+      assert.equal(res.headers.get('Last-Modified'), null, pageUrl);
+      assert.ok(handlers.has('.fromgame'), `${pageUrl}: missing .fromgame handler`);
+      assert.ok(handlers.has('a[href]'), `${pageUrl}: missing a[href] handler`);
+      let removed = false;
+      handlers.get('.fromgame').element({ remove: () => { removed = true; } });
+      assert.equal(removed, true, `${pageUrl}: .fromgame not removed`);
+      let rewritten = null;
+      handlers.get('a[href]').element({
+        getAttribute: () => relHref,
+        setAttribute: (k, v) => { if (k === 'href') rewritten = v; },
+      });
+      assert.equal(rewritten, wantHref, `${pageUrl}: inner country link`);
+      let untouched = null;
+      handlers.get('a[href]').element({
+        getAttribute: () => untouchedHref,
+        setAttribute: (k, v) => { if (k === 'href') untouched = v; },
+      });
+      assert.equal(untouched, null, `${pageUrl}: non-country link must stay untouched`);
+    } finally {
+      delete globalThis.HTMLRewriter;
+    }
+  }
+
+  // Trailing-slash redirect on a translated country sheet preserves ?from=app and sets private, no-store.
+  const redirEnv = {
+    ASSETS: {
+      fetch: async () => new Response(null, { status: 307, headers: { Location: '/pt-pt/countries/fr/' } }),
+    },
+  };
+  const redirRes = await serveAsset(
+    new Request('https://sortinggeography.com/pt-pt/countries/fr?from=app', { headers: { Accept: 'text/html' } }),
+    redirEnv,
+    AFTER,
+  );
+  assert.equal(redirRes.status, 307);
+  assert.equal(redirRes.headers.get('Location'), '/pt-pt/countries/fr/?from=app');
+  assert.equal(redirRes.headers.get('Cache-Control'), 'private, no-store');
+
+  // HEAD on translated country sheet with ?from=app sets private, no-store without body.
+  const headEnv = { ASSETS: { fetch: async () => htmlResponse() } };
+  const headRes = await serveAsset(
+    new Request('https://sortinggeography.com/de/countries/fr/?from=app', { method: 'HEAD', headers: { Accept: 'text/html' } }),
+    headEnv,
+    AFTER,
+  );
+  assert.equal(headRes.status, 200);
+  assert.equal(headRes.headers.get('Cache-Control'), 'private, no-store');
+  assert.equal(await headRes.text(), '');
+});
+
 test('serveAsset handles HEAD on country pages with ?from=app and redirects without running HTMLRewriter', async () => {
   let rewriterUsed = false;
   globalThis.HTMLRewriter = class {

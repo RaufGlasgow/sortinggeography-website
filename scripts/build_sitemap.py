@@ -71,7 +71,7 @@ def held_language_folders(root: pathlib.Path = ROOT) -> set[str]:
 
 def indexable_pages(root: pathlib.Path = ROOT) -> list[str]:
     """Return repo-relative paths of all served, indexable HTML pages in stable order."""
-    ignored_top = assetsignore_entries(root)
+    ignored_entries = assetsignore_entries(root)
     held_langs = held_language_folders(root)
     found: list[str] = []
     for p in sorted(root.rglob("*.html")):
@@ -79,11 +79,11 @@ def indexable_pages(root: pathlib.Path = ROOT) -> list[str]:
         parts = rel_path.parts
         if set(parts) & IGNORED_DIRS:
             continue
-        if parts[0].startswith(".") or parts[0] in ignored_top:
+        rel = rel_path.as_posix()
+        if parts[0].startswith(".") or site_i18n.is_assetsignored(rel, ignored_entries):
             continue
         if len(parts) > 1 and parts[0] in held_langs:
             continue
-        rel = rel_path.as_posix()
         if ENGLISH_PRIVACY_COPY.fullmatch(rel):
             continue
         if is_noindex(p.read_text(encoding="utf-8")):
@@ -131,6 +131,7 @@ def check(root: pathlib.Path = ROOT) -> list[str]:
 
     ns = {"s": SITEMAP_NS}
     held_langs = held_language_folders(root)
+    ignored_entries = assetsignore_entries(root)
     for url_el in tree.findall("s:url", ns):
         loc_el = url_el.find("s:loc", ns)
         lm_el = url_el.find("s:lastmod", ns)
@@ -142,6 +143,8 @@ def check(root: pathlib.Path = ROOT) -> list[str]:
         first_seg = path_part.split("/", 1)[0] if path_part else ""
         if first_seg in held_langs:
             bad.append(f"sitemap.xml: lists held language URL {loc}")
+        if path_part and site_i18n.is_assetsignored(path_part.rstrip("/"), ignored_entries):
+            bad.append(f"sitemap.xml: lists .assetsignore URL {loc}")
         if lm_el is not None:
             bad.append(f"sitemap.xml: {loc} must not carry <lastmod>")
 

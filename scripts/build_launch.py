@@ -147,7 +147,8 @@ def _end_period(text: str, lang: str = "en") -> str:
 
 
 def regions(ms: int, stores=STORES, lang: str = "en", root: pathlib.Path = ROOT,
-            root_prefix: str | None = None, known: bool | None = None) -> dict[str, str]:
+            root_prefix: str | None = None, known: bool | None = None,
+            lang_prefix: str | None = None) -> dict[str, str]:
     """name -> generated HTML, in the page's language (Story 18.4). Every launch
     word comes from src/i18n/site_<lang>.arb; dates and times from CLDR."""
     s = site_i18n.strings(lang, root)
@@ -156,6 +157,7 @@ def regions(ms: int, stores=STORES, lang: str = "en", root: pathlib.Path = ROOT,
     plat = s["platformsShort"]
     linked = all_linked(stores)
     rp = root_prefix if root_prefix is not None else ("../" if lang != "en" else "")
+    lp = lang_prefix if lang_prefix is not None else rp
     units = [("d", s["countdownDays"]), ("h", s["countdownHours"]), ("m", s["countdownMinutes"]),
              ("s", s["countdownSeconds"])]
     tiles = "".join(f'<span class="cd-unit"><b data-u="{k}">0</b><span>{e(n)}</span></span>'
@@ -207,7 +209,7 @@ def regions(ms: int, stores=STORES, lang: str = "en", root: pathlib.Path = ROOT,
             '<div class="launch a-play-ls">'
             '<div class="only-pre">'
             f'<p class="a-cd-line">{e(date_line)}</p>'
-            f'<p class="a-play-cta"><a class="btn btn-sm" href="{rp}#notify">{e(s["navGetNotified"])}</a></p>'
+            f'<p class="a-play-cta"><a class="btn btn-sm" href="{lp}#notify">{e(s["navGetNotified"])}</a></p>'
             '</div>'
             '<div class="only-post">'
             f'<p class="ls-out">{e(out_text)}</p>'
@@ -397,6 +399,16 @@ def pre_state_css(root: pathlib.Path = ROOT) -> list[str]:
     return []
 
 
+def _prefixes_for_page(rel: pathlib.Path, lang: str) -> tuple[str, str]:
+    rp = "../" * (len(rel.parts) - 1)
+    lang_folder = site_i18n.folder(lang).rstrip("/")
+    if lang != "en" and len(rel.parts) >= 3 and rel.parts[0] == lang_folder and rel.parts[1] == "countries":
+        lp = "../" * (len(rel.parts) - 2)
+    else:
+        lp = rp
+    return rp, lp
+
+
 def check(root: pathlib.Path = ROOT, now_ms: int | None = None, stores=None) -> list[str]:
     stores = STORES if stores is None else stores
     ms = release_ms(root)
@@ -406,8 +418,9 @@ def check(root: pathlib.Path = ROOT, now_ms: int | None = None, stores=None) -> 
     for p in served_pages(root):
         rel = p.relative_to(root)
         text = p.read_text(encoding="utf-8")
-        rp = "../" * (len(rel.parts) - 1)
-        gen = regions(ms, stores=stores, lang=site_i18n.page_lang(text), root=root, root_prefix=rp)   # 18.4: each page in its language
+        lang = site_i18n.page_lang(text)
+        rp, lp = _prefixes_for_page(rel, lang)
+        gen = regions(ms, stores=stores, lang=lang, root=root, root_prefix=rp, lang_prefix=lp)   # 18.4: each page in its language
         if render(text, gen, str(rel)) != text:
             bad.append(f"{rel}: a launch region is stale or hand-edited; run scripts/build_launch.py")
         seen.update(m.group(2) for m in REGION.finditer(text))
@@ -501,8 +514,9 @@ def build(root: pathlib.Path = ROOT, stores=None, quiet: bool = False) -> None:
     for p in served_pages(root):
         text = p.read_text(encoding="utf-8")
         rel = p.relative_to(root)
-        rp = "../" * (len(rel.parts) - 1)
-        new = render(text, regions(ms, stores=stores, lang=site_i18n.page_lang(text), root=root, root_prefix=rp), str(rel))
+        lang = site_i18n.page_lang(text)
+        rp, lp = _prefixes_for_page(rel, lang)
+        new = render(text, regions(ms, stores=stores, lang=lang, root=root, root_prefix=rp, lang_prefix=lp), str(rel))
         if new != text:
             p.write_text(new, encoding="utf-8")
             if not quiet:

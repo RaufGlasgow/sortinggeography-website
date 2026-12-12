@@ -152,7 +152,8 @@ def ignored(root: pathlib.Path = ROOT) -> set[str]:
 
 
 def is_served(p: pathlib.Path, root: pathlib.Path = ROOT) -> bool:
-    return p.relative_to(root).parts[0] not in ignored(root)
+    rel = p.relative_to(root).as_posix()
+    return not site_i18n.is_assetsignored(rel, ignored(root))
 
 
 def assetsignore_text(root: pathlib.Path, served: bool) -> str:
@@ -638,7 +639,11 @@ def check(root: pathlib.Path = ROOT, flags: dict | None = None) -> list[str]:
                 break
             # Country sheets (Story 18.6) are generated from dataset.json by
             # scripts/build_sheets.py and checked there; no-streaks still applies.
-            if rel.parts[0] == "countries" and feature != "no-streaks":
+            is_country_sheet = (
+                rel.parts[0] == "countries"
+                or (len(rel.parts) >= 2 and rel.parts[1] == "countries")
+            )
+            if is_country_sheet and feature != "no-streaks":
                 continue
             for pat in pats:
                 for m in re.finditer(pat, rest, re.I):

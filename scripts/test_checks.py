@@ -1040,7 +1040,12 @@ def sheet_game(files: dict[str, str]) -> pathlib.Path:
 
 
 def sheets(root, langs, isos=("ad", "ae", "fr")):
+    non_en = []
     for lang in langs:
+        if lang != "en":
+            canon = site_i18n.locale_from_folder(lang)
+            if canon is not None and canon not in non_en:
+                non_en.append(canon)
         for iso in isos:
             p = root / check_sheet_links.sheet_path(lang, iso)
             p.parent.mkdir(parents=True, exist_ok=True)
@@ -1048,6 +1053,12 @@ def sheets(root, langs, isos=("ad", "ae", "fr")):
             pa = root / check_sheet_links.full_sheet_path(lang, iso)
             pa.parent.mkdir(parents=True, exist_ok=True)
             pa.write_text('<!doctype html><html><body><h1>x</h1><a href="../">Back to the summary</a></body></html>')
+    if non_en and (root / site_i18n.LANGS_FILE).is_file():
+        lf = root / site_i18n.LANGS_FILE
+        data = json.loads(lf.read_text(encoding="utf-8"))
+        data["sheets_published"] = non_en
+        data["sheets_served"] = non_en
+        lf.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
 def sheet_case(name, dart, expect_red, have=(), have_isos=("ad", "ae", "fr"), extra=None, mutate_site=None):
@@ -1092,6 +1103,16 @@ sheet_case("en linked, full page missing ../ link", URL_LINE + const("'en'"), Tr
            mutate_site=lambda r: edit(r, "countries/fr/all/index.html", '<a href="../">Back to the summary</a>', ""))
 sheet_case("de linked, only en sheets on the site", URL_LINE + const("'en', 'de'"), True, have=["en"])
 sheet_case("en and pt-pt linked, both on the site", URL_LINE + const("'en', 'pt-pt'"), False, have=["en", "pt-pt"])
+sheet_case("de linked, de sheets built but held via /de/countries/ in .assetsignore", URL_LINE + const("'en', 'de'"), True,
+           have=["en", "de"], mutate_site=lambda r: (r / ".assetsignore").write_text(
+               (r / ".assetsignore").read_text(encoding="utf-8") + "/de/countries/\n", encoding="utf-8"))
+sheet_case("de linked, de sheets built but held via /de/ in .assetsignore", URL_LINE + const("'en', 'de'"), True,
+           have=["en", "de"], mutate_site=lambda r: (r / ".assetsignore").write_text(
+               (r / ".assetsignore").read_text(encoding="utf-8") + "/de/\n", encoding="utf-8"))
+sheet_case("de linked, de sheets in sheets_published but not sheets_served", URL_LINE + const("'en', 'de'"), True,
+           have=["en", "de"], mutate_site=lambda r: (r / site_i18n.LANGS_FILE).write_text(
+               json.dumps({**json.loads((r / site_i18n.LANGS_FILE).read_text(encoding="utf-8")), "sheets_served": []}, indent=2) + "\n",
+               encoding="utf-8"))
 sheet_case("a tag in upper case", URL_LINE + const("'pt-PT'"), True, have=["pt-PT"])
 sheet_case("a double-quoted tag", URL_LINE + const('"en"'), True, have=["en"])
 sheet_case("a tag twice", URL_LINE + const("'en', 'en'"), True, have=["en"])
@@ -4886,6 +4907,440 @@ def _check_answers_pages() -> None:
 
 
 _check_answers_pages()
+
+
+# ---- Multi-language country sheets (Job 3: ordinals, CLDR, hold, hreflang, checks) ----
+def _check_sheets_i18n() -> None:
+    import build_sitemap
+
+    def _rec(ok: bool, name: str, detail: str = "") -> None:
+        extra = "" if ok else f"  <- {detail}"
+        print(f"{'ok  ' if ok else 'FAIL'} sheeti18n {'green' if ok else 'red  '} {name}{extra}")
+        if not ok:
+            failures.append(f"sheeti18n: {name}")
+
+    # 1. Ordinal function across every language (including en 11/12/13/21/22/111)
+    ord_cases = [
+        ("en", 1, "1st"), ("en", 2, "2nd"), ("en", 3, "3rd"), ("en", 4, "4th"),
+        ("en", 11, "11th"), ("en", 12, "12th"), ("en", 13, "13th"),
+        ("en", 21, "21st"), ("en", 22, "22nd"), ("en", 23, "23rd"),
+        ("en", 111, "111th"), ("en", 112, "112th"), ("en", 113, "113th"), ("en", 121, "121st"),
+        ("de", 1, "1."), ("de", 2, "2."), ("de", 21, "21."),
+        ("pt-PT", 1, "1.\u00ba"), ("pt-PT", 2, "2.\u00ba"),
+        ("nl", 1, "1e"), ("nl", 2, "2e"), ("nl", 11, "11e"),
+        ("es-419", 1, "1.\u00ba"), ("es-419", 2, "2.\u00ba"),
+        ("fr", 1, "1er"), ("fr", 2, "2e"), ("fr", 21, "21e"),
+        ("ja", 1, "1\u4f4d"), ("ja", 2, "2\u4f4d"),
+        ("it", 1, "1\u00ba"), ("it", 2, "2\u00ba"),
+        ("ru", 1, "\u2116 1"), ("ru", 2, "\u2116 2"),
+    ]
+    bad_ord = [
+        f"ordinal({n}, {lg!r})={build_sheets.ordinal(n, lg)!r} != {want!r}"
+        for lg, n, want in ord_cases
+        if build_sheets.ordinal(n, lg) != want
+    ]
+    _rec(not bad_ord, "ordinal() matches every language including en 11/12/13/21/22/111", "; ".join(bad_ord[:3]))
+
+    # 2. Japanese full-width parentheses in split_name() and trailing % stripping
+    ja_split_ok = (
+        build_sheets.split_name("砂糖の供給量（kg/人/年）") == ("砂糖の供給量", "kg/人/年")
+        and build_sheets.split_name("森林面積率 (国土に占める%)") == ("森林面積率", "国土に占める%")
+        and build_sheets._strip_pct_from_unit("国土に占める%", "% of land", "ja") == "国土に占める"
+        and build_sheets._strip_pct_from_unit("年率 %", "% a year", "ja") == "年率"
+        and build_sheets._strip_pct_from_unit("%", "%", "ja") == ""
+        and build_sheets.split_name("Population (people)") == ("Population", "people")
+        and build_sheets.split_name("Time-zone regions") == ("Time-zone regions", "")
+    )
+    _rec(ja_split_ok, "split_name() handles Japanese full-width parentheses （...） and trailing % units")
+
+    # 3. English site_en.arb sheet keys match committed English pages (except deliberate sheetMapAttribution wording)
+    en_s = site_i18n.strings("en", ROOT)
+    en_fr_short = (ROOT / "countries/fr/index.html").read_text(encoding="utf-8")
+    en_fr_full = (ROOT / "countries/fr/all/index.html").read_text(encoding="utf-8")
+    en_unchanged_checks = [
+        en_s["sheetFromGameBack"] in en_fr_short,
+        en_s["sheetFromGameStatus"] in en_fr_short,
+        en_s["sheetBackToSummary"] in en_fr_full,
+        en_s["sheetSubnavAria"] in en_fr_full,
+        en_s["sheetMapHintLocal"] in en_fr_short,
+        en_s["sheetMapHintWorld"] in en_fr_short,
+        en_s["sheetMapCaptionFr"] in en_fr_short,
+        en_s["sheetMapAttribution"] == "Map: Natural Earth 1:50m, public domain.",
+        site_i18n.fill(en_s["sheetStandoutHeading"], country="France") in en_fr_short,
+        site_i18n.fill(en_s["sheetPlayCardHeading"], country="France") in en_fr_short,
+        en_s["sheetSectionSize"] in en_fr_short,
+        en_s["sheetSectionPeopleCities"] in en_fr_full,
+    ]
+    _rec(all(en_unchanged_checks), "English sheet* keys match committed English country sheets (with sheetMapAttribution='Map: Natural Earth 1:50m, public domain.')")
+
+    # Fixture German sheet* translations (small self-contained fixture, not real pipeline output)
+    de_sheet_fixture = {
+        "sheetTitleShort": "{country} — Sorting Geography",
+        "sheetTitleFull": "Alle Fakten über {country} — Sorting Geography",
+        "sheetMetaDescription": "Echte Fakten und weltweite Ranglisten für {country} aus Sorting Geography: Fläche, Grenzen, Menschen, Wirtschaft, Ernährung und Energie.",
+        "sheetFromGameBack": "Zurück zum Spiel",
+        "sheetFromGameStatus": "Aus dem Spiel geöffnet",
+        "sheetSubnavAria": "Ansicht des Länderblatts",
+        "sheetBackToSummary": "Zurück zur Übersicht",
+        "sheetBreadcrumbCountries": "Länder",
+        "sheetMetaRegion": "Region",
+        "sheetMetaBorders": "Grenzen",
+        "sheetBordersNoneIsland": "Keine (Insel)",
+        "sheetMapToggleAria": "Zwischen Nahansicht und Weltkarte von {country} wechseln",
+        "sheetMapLocalAriaWithCapital": "Lagekarte von {country} mit {capital}.",
+        "sheetMapLocalAria": "Lagekarte von {country}.",
+        "sheetMapWorldAria": "Weltkarte mit der Lage von {country}.",
+        "sheetMapHintLocal": "Karte antippen für Weltansicht",
+        "sheetMapHintWorld": "Karte antippen zum Heranzoomen",
+        "sheetMapCaptionDefault": "{country}, wie das Spiel es zählt.",
+        "sheetMapCaptionAu": "Australisches Festland und Tasmanien gezeigt.",
+        "sheetMapCaptionFr": "Kontinentales Frankreich und Korsika gezeigt; Zahlen gelten für das ganze Land.",
+        "sheetMapCaptionNl": "Europäische Niederlande gezeigt.",
+        "sheetMapCaptionUs": "Die 50 Bundesstaaten gezeigt.",
+        "sheetMapCaptionZa": "Südafrikanisches Festland gezeigt.",
+        "sheetMapAttribution": "Karte: Natural Earth 1:50m, gemeinfrei.",
+        "sheetStandoutHeading": "Worin {country} herausragt",
+        "sheetRankBadge": "{rank}",
+        "sheetRankOfTotal": "{rank} von {total}",
+        "sheetRankOfTotalTied": "{rank} von {total}, geteilt mit {tied}",
+        "sheetNoData": "Keine Daten",
+        "sheetNotRanked": "Nicht eingestuft",
+        "sheetAxisOverrideForeignBornShare": "Anteil im Ausland Geborener",
+        "sheetSeeAllFacts": "Alle {count} Fakten über {country} ansehen",
+        "sheetShowingHighlights": "Zeigt {shown} Höhepunkte für {country}.",
+        "sheetHowRankFootnote": "Der Rang zählt vom höchsten Wert unter den Ländern mit Daten: 1. ist am höchsten. Gleichstände teilen sich einen Rang. Datenversion {version}, {date}.",
+        "sheetPlayCardHeading": "Sortiere {country} gegen vier andere",
+        "sheetPlayCardCountAll": "Das Spiel hat Zahlen für {country} zu allen {total} Fragen.",
+        "sheetPlayCardCountPartial": "Das Spiel hat Zahlen für {country} zu {have} von {total} Fragen.",
+        "sheetSectionSize": "Größe, Meer und Grenzen",
+        "sheetSectionHeightWater": "Höhe und Wasser",
+        "sheetSectionLand": "Land, Wald und Äcker",
+        "sheetSectionPeopleCities": "Menschen und Städte",
+        "sheetSectionEconomy": "Wirtschaft und Arbeit",
+        "sheetSectionGovernment": "Regierung",
+        "sheetSectionFarming": "Landwirtschaft und Fischerei",
+        "sheetSectionFood": "Lebensmittelversorgung",
+        "sheetSectionEnergy": "Energie und Emissionen",
+        "sheetSectionTransport": "Verkehr",
+        "sheetSectionPlay": "Fußball und Schach",
+        "sheetSectionShortLand": "Land und Höhe",
+        "sheetSectionShortPeople": "Menschen",
+        "sheetSectionShortWork": "Essen, Energie und Verkehr",
+        "sheetSectionOther": "Weitere Messwerte",
+        "sheetNoteLabelDifferentDefinitions": "Unterschiedliche Definitionen",
+        "sheetNoteLabelDifferentYears": "Unterschiedliche Jahre",
+        "sheetNoteLabelDifferentSourcesYears": "Unterschiedliche Quellen und Jahre",
+        "sheetNoteLabelWhyExceed100Pct": "Warum der Wert über 100 % liegen kann",
+        "sheetNoteLabelWhyExceeds100": "Warum der Wert über 100 liegt",
+        "sheetNoteLabelWhyBelow40Pct": "Warum der Anteil unter 40 % liegt",
+        "sheetNoteForestAgriBarren": "Waldfläche und landwirtschaftliche Fläche überlappen sich mit Wüste und blankem Fels.",
+        "sheetNoteAgriBarren": "Landwirtschaftliche Fläche überlappt sich mit Wüste und blankem Fels.",
+        "sheetNotePastureBarren": "Weideland überlappt sich mit Wüste und blankem Fels.",
+        "sheetNoteWaterStressGt100": "Süßwasserverbrauch kann 100 % übersteigen, wenn Entsalzung genutzt wird.",
+        "sheetNoteEnergySelfSufficiencyGt100": "Energie-Selbstversorgung übersteigt 100 bei Nettoexporteuren.",
+        "sheetNoteForeignBornShareVsPop": "Anteil im Ausland Geborener nutzt 2020er Zahlen, Bevölkerung 2023.",
+        "sheetNoteEmigrantsPctVsPop": "Anteil im Ausland Lebender nutzt 2020er Zahlen, Bevölkerung 2023.",
+        "sheetNotePopGrowthVsComponents": "Geburten und Sterbefälle stammen aus unterschiedlichen Quellen und Jahren.",
+        "sheetNoteLargestCityGtUrban": "Größte Stadt und Stadtbevölkerung nutzen unterschiedliche Stadtgrenzen.",
+        "sheetNoteCapitalGtUrban": "Hauptstadtbevölkerung und Stadtbevölkerung nutzen unterschiedliche Definitionen.",
+        "sheetNoteLandNeighboursZeroBoundary": "Landgrenzen in km zählen auch nicht-souveräne Gebiete.",
+        "sheetNoteForestPctVsArea": "Waldanteil stammt aus 2020, Landfläche aus 2023.",
+        "sheetNoteMaizeWheatGtCereal": "Weizen stammt aus 2022, Mais und Getreide aus 2023.",
+        "sheetNoteWheatGtCereal": "Weizen stammt aus 2022, Getreide aus 2023.",
+        "sheetNoteFemaleShareBelow40": "Ein hoher Anteil männlicher Arbeitsmigranten senkt den Frauenanteil unter 40 %.",
+    }
+    assert set(de_sheet_fixture) == set(site_i18n.SHEET_KEYS)
+
+    def _make_i18n_fixture_game() -> pathlib.Path:
+        g = pathlib.Path(tempfile.mkdtemp(prefix="sg-i18n-sheets-game-"))
+        isos_u = ["DE", "FR", "IL", "JP"]
+        roster = {
+            "countries": {
+                "DE": {"name": "Germany"},
+                "FR": {"name": "France"},
+                "IL": {"name": "Israel"},
+                "JP": {"name": "Japan"},
+            }
+        }
+        axes_spec = [
+            ("land_area_km2", "Land area (km²)", "sortAxisLandAreaUnits", "axisTopLandArea",
+             {"DE": 349390.0, "FR": 547557.0, "IL": 21640.0, "JP": 364500.0}, "World Bank WDI"),
+            ("population", "Population (people)", "sortAxisPopulationUnits", "axisTopPopulation",
+             {"DE": 84482267.0, "FR": 68170228.0, "IL": 9756700.0, "JP": 124516650.0}, "World Bank WDI"),
+            ("gdp_total_usd", "Total GDP (US$)", "sortAxisGdpTotalUnits", "axisTopGdpTotal",
+             {"DE": 4525703903628.0, "FR": 3051831611385.0, "IL": 513611000000.0, "JP": 4204494805569.0}, "World Bank WDI"),
+            ("forest_pct", "Forest cover (% of land)", "sortAxisForestUnits", "axisTopForest",
+             {"DE": 32.7, "FR": 31.5, "IL": None, "JP": 68.4}, "World Bank WDI"),
+            ("foreign_born_share_pct", "People born abroad (%)", "sortAxisForeignBornShareUnits", "axisTopForeignBornShare",
+             {"DE": 18.8, "FR": 13.1, "IL": 22.6, "JP": 2.2}, "UN DESA International Migrant Stock 2024"),
+        ]
+        ds_axes: dict[str, dict] = {}
+        for ax, _lbl, _k, _tk, vals, src_decl in axes_spec:
+            ds_axes[ax] = {}
+            for iso in isos_u:
+                if vals[iso] is None:
+                    continue
+                ds_axes[ax][iso] = {
+                    "sort_value": vals[iso],
+                    "verification": {
+                        "declared_source": src_decl,
+                        "vintage": "2023",
+                        "source_url": "https://data.worldbank.org/indicator/TEST",
+                    },
+                }
+        dataset = {
+            "version": "dataset-v14-fixture",
+            "axes": ds_axes,
+            "facets": {
+                "continent": {"DE": "Europe", "FR": "Europe", "IL": "Asia", "JP": "Asia"},
+                "un_region": {"DE": "Europe", "FR": "Europe", "IL": "Asia", "JP": "Asia"},
+            },
+            "attributes": {
+                "capital_lat": {"DE": 52.52, "FR": 48.85, "IL": None, "JP": 35.68},
+                "capital_lon": {"DE": 13.40, "FR": 2.35, "IL": None, "JP": 139.69},
+            },
+            "field_sets": {
+                "land_neighbours": {"DE": ["FR"], "FR": ["DE", "GF"], "IL": [], "JP": []},
+                "time_zones": {"DE": ["Europe/Berlin"], "FR": ["Europe/Paris"], "IL": ["Asia/Jerusalem"], "JP": ["Asia/Tokyo"]},
+            },
+        }
+        geo = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {"ISO_A2_EH": iso, "NAME": roster["countries"][iso]["name"], "TYPE": "Sovereign country"},
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [[[8.0, 8.0], [12.0, 8.0], [12.0, 12.0], [8.0, 12.0], [8.0, 8.0]]],
+                    },
+                }
+                for iso in isos_u
+            ],
+        }
+
+        def _w(rel: str, content: str) -> None:
+            fp = g / rel
+            fp.parent.mkdir(parents=True, exist_ok=True)
+            fp.write_text(content, encoding="utf-8")
+
+        _w("pipeline/content/dataset.json", json.dumps(dataset))
+        _w("pipeline/content/version-log.json", json.dumps([{"version": "dataset-v14-fixture", "at": "2026-12-02"}]))
+        _w("pipeline/roster/countries.json", json.dumps(roster))
+        _w("pipeline/axes.yaml", "axes:\n" + "".join(f"  {ax}:\n    web_republish: allowed\n" for ax, *_ in axes_spec))
+        _w("pipeline/fields.yaml", "fields:\n")
+        _w("pipeline/fact_consistency_allowlist.yaml", "entries:\n")
+        _w("pipeline/sources/geometry/ne_50m_admin_0_countries.geojson", json.dumps(geo))
+        _w("pipeline/sources/geonames/capital_name.csv", "iso_alpha2,value\nDE,Berlin\nFR,Paris\nJP,Tokyo\n")
+        _w(build_sheets.CAPITALS_I18N_JSON, json.dumps({
+            "capitals": {
+                "DE": {"en": "Berlin", "de": "Berlin"},
+                "FR": {"en": "Paris", "de": "Paris"},
+                "JP": {"en": "Tokyo", "de": "Tokio"},
+            }
+        }))
+        _w(build_sheets.COUNTRY_NAMES_DART, (
+            "const Map<String, Map<String, String>> kCountryNames = {\n"
+            "  'de': {'DE': 'Deutschland', 'FR': 'Frankreich', 'IL': 'Israel', 'JP': 'Japan'},\n"
+            "};\n"
+        ))
+        puzzle_entries = "\n".join(
+            f"  '{ax}': PuzzleAxis(nameUnitsKey: '{k}', topKey: '{tk}'),"
+            for ax, _lbl, k, tk, _v, _s in axes_spec
+        )
+        _w("app/lib/play/puzzle.dart", f"const Map<String, PuzzleAxis> kAxisRegistry = {{\n{puzzle_entries}\n}};\n")
+        _w("packages/sort_platform/l10n/app_en.arb", json.dumps({
+            "appTitle": "Sorting Geography",
+            "countryCardCapital": "Capital",
+            "sortAxisTimeZonesUnits": "Time-zone regions",
+            "boardCapTop": "▲ {word}",
+            "axisTopPopulation": "MOST",
+            **{k: lbl for _ax, lbl, k, _tk, _v, _s in axes_spec},
+        }))
+        _w("packages/sort_platform/l10n/app_de.arb", json.dumps({
+            "appTitle": "Sorting Geography",
+            "countryCardCapital": "Hauptstadt",
+            "countryCardRegionEurope": "Europa",
+            "countryCardRegionAsia": "Asien",
+            "sortAxisTimeZonesUnits": "Zeitzonen-Regionen",
+            "boardCapTop": "▲ {word}",
+            "axisTopLandArea": "AM GRÖSSTEN",
+            "axisTopPopulation": "AM MEISTEN",
+            "axisTopGdpTotal": "AM HÖCHSTEN",
+            "axisTopForest": "AM HÖCHSTEN",
+            "axisTopForeignBornShare": "AM HÖCHSTEN",
+            "sortAxisLandAreaUnits": "Landfläche (km²)",
+            "sortAxisPopulationUnits": "Bevölkerung (Einwohner)",
+            "sortAxisGdpTotalUnits": "BIP gesamt (US$)",
+            "sortAxisGdpTotalUnitsFull": "Bruttoinlandsprodukt (BIP), gesamt (US$)",
+            "sortAxisForestUnits": "Waldfläche (% der Landfläche)",
+            "sortAxisForeignBornShareUnits": "Im Ausland Geborene (%)",
+        }))
+        for iso in ("de", "fr", "il", "jp"):
+            _w(f"app/assets/flags/{iso}.svg", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"></svg>')
+        _w(
+            build_sheets.SHEET_URL_DART,
+            "const Set<String> kCountrySheetLanguages = <String>{'en'};\n"
+            "const Set<String> kCountrySheetCountries = <String>{'de', 'fr', 'il', 'jp'};\n",
+        )
+        for cmd in (["init", "-q", "-b", "main"], ["add", "-A"],
+                    ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "fixture"]):
+            subprocess.run(["git", "-C", str(g), *cmd], check=True)
+        return g
+
+    g = _make_i18n_fixture_game()
+    root = copy_site(copy_assets=True, copy_countries="skip")
+    try:
+        # Match fixture country count in src/facts.json
+        fp = root / build_sheets.FACTS_FILE
+        facts = json.loads(fp.read_text(encoding="utf-8"))
+        facts["countries"] = 4
+        fp.write_text(json.dumps(facts, indent=2) + "\n", encoding="utf-8")
+
+        # Add complete fixture sheet* keys to site_de.arb, and partial (1 key missing) to site_fr.arb
+        de_arb_p = site_i18n.arb_path("de", root)
+        de_arb = json.loads(de_arb_p.read_text(encoding="utf-8"))
+        de_arb.update(de_sheet_fixture)
+        de_arb_p.write_text(json.dumps(de_arb, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+        fr_arb_p = site_i18n.arb_path("fr", root)
+        fr_arb_orig = fr_arb_p.read_text(encoding="utf-8")
+        fr_arb = json.loads(fr_arb_orig)
+        fr_partial = {k: v for k, v in de_sheet_fixture.items() if k != "sheetMapAttribution"}
+        fr_arb.update(fr_partial)
+        fr_arb_p.write_text(json.dumps(fr_arb, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        site_i18n._load.cache_clear()
+
+        # Verify site_i18n.strings() rejects partial sheet* keys (OPTIONAL_GROUPS all-or-nothing)
+        partial_rejected = False
+        try:
+            site_i18n.strings("fr", root)
+        except SystemExit:
+            partial_rejected = True
+        _rec(partial_rejected, "site_i18n.strings() rejects language with 1 missing sheet* key")
+
+        # 4. Held language ('de') + incomplete language ('fr'): build() builds de (held in .assetsignore, no hreflang) and skips fr
+        lf = root / site_i18n.LANGS_FILE
+        ldata = json.loads(lf.read_text(encoding="utf-8"))
+        ldata["sheets_published"] = ["de", "fr"]
+        ldata["sheets_served"] = []
+        lf.write_text(json.dumps(ldata, indent=2) + "\n", encoding="utf-8")
+
+        build_sheets.build(g, ref="main", root=root)
+
+        # fr (missing 1 sheet key) must NOT be built
+        fr_not_built = not (root / "fr/countries").exists() and not (root / "src/sheets_manifest_fr.json").exists()
+        _rec(fr_not_built, "language with 1 missing sheet key ('fr') is not built")
+
+        # Restore site_fr.arb before running whole-site build_launch.check() below
+        fr_arb_p.write_text(fr_arb_orig, encoding="utf-8")
+        site_i18n._load.cache_clear()
+
+        # de IS built and held via /de/countries/ in .assetsignore
+        ai_lines = set((root / ".assetsignore").read_text(encoding="utf-8").split())
+        de_short_html = (root / "de/countries/fr/index.html").read_text(encoding="utf-8")
+        de_full_html = (root / "de/countries/fr/all/index.html").read_text(encoding="utf-8")
+        de_il_short = (root / "de/countries/il/index.html").read_text(encoding="utf-8")
+        de_il_full = (root / "de/countries/il/all/index.html").read_text(encoding="utf-8")
+        en_short_html = (root / "countries/fr/index.html").read_text(encoding="utf-8")
+
+        held_ok = (
+            "/de/countries/" in ai_lines
+            and "/de/" not in ai_lines
+            and "hreflang=" not in de_short_html
+            and "hreflang=" not in de_full_html
+            and "hreflang=" not in en_short_html
+            and (root / "src/sheets_manifest_de.json").is_file()
+            and not build_sheets.check(root)
+            and not build_sheets.check_game(g, ref="main", root=root)
+        )
+        _rec(held_ok, "held language ('de') is in .assetsignore (/de/countries/), absent from hreflang, and passes checks")
+
+        # Subpath .assetsignore honoured by build_i18n, build_sitemap, build_features
+        subpath_ok = (
+            "/de/countries/" in build_i18n.assetsignore_text(root).splitlines()
+            and "de/index.html" in build_sitemap.indexable_pages(root)
+            and not any("/countries/" in p for p in build_sitemap.indexable_pages(root))
+            and not build_features.is_served(root / "de/countries/fr/index.html", root)
+            and build_features.is_served(root / "de/index.html", root)
+        )
+        _rec(subpath_ok, "subpath /de/countries/ in .assetsignore kept by build_i18n and honoured by build_sitemap & build_features")
+
+        # No English sheet word left on built German page; CLDR numbers, German date, German ordinals, *UnitsFull, missing capital (IL), links right
+        forbidden_en_sheet_words = [
+            "Back to the game", "Opened from the game", "Back to the summary", "Country sheet view",
+            "Where ", " stands out", "See all ", "Showing ", "Rank counts from",
+            "Sort ", "against four others", "The game has figures", "Tap the map",
+            "No data", "Not ranked", "None (island)", "Time-zone regions", "▲ MOST",
+            "<span>Capital</span>", "<span>Borders</span>", "Size, sea and borders",
+            "People and cities", "Land area", "Population", "Total GDP", "Forest cover",
+            "Share of people born abroad", "Map: Natural Earth",
+        ]
+        leaked = [w for w in forbidden_en_sheet_words if w in de_short_html or w in de_full_html or w in de_il_full]
+        de_features_ok = (
+            not leaked
+            and '<html lang="de">' in de_short_html
+            and 'href="../../../style.css"' in de_short_html
+            and 'href="../../#notify"' in de_short_html
+            and 'href="../../support/"' in de_short_html
+            and 'href="../../../credits.html"' in de_short_html
+            and 'href="../../../../style.css"' in de_full_html
+            and 'href="../../../#notify"' in de_full_html
+            and "2. Dezember 2026" in de_short_html
+            and "547.557" in de_short_html
+            and "Bruttoinlandsprodukt (BIP), gesamt" in de_short_html
+            and "1. von 4" in de_short_html
+            and "Französisch-Guayana" in de_short_html
+            and "<span>Hauptstadt</span>" not in de_il_short
+            and "Keine Daten" in de_il_full
+            and "Nicht eingestuft" in de_il_full
+            and "Tokio" in (root / "de/countries/jp/index.html").read_text(encoding="utf-8")
+        )
+        _rec(de_features_ok, "built German pages have no English sheet words, right links/CLDR/ordinals/*UnitsFull/no-capital(IL)",
+             f"leaked={leaked}")
+
+        # Per-language page check still catches faults on a German page
+        saved_de = de_short_html
+        (root / "de/countries/fr/index.html").write_text(
+            de_short_html.replace("Zurück zum Spiel", "Wrong text", 1), encoding="utf-8"
+        )
+        fault_caught = bool(build_sheets.check(root))
+        (root / "de/countries/fr/index.html").write_text(saved_de, encoding="utf-8")
+        _rec(fault_caught, "per-language sheet checks catch mutated German back-to-game text")
+
+        # 5. Served language ('de'): present in hreflang both ways (short<->short, full<->full), removed from .assetsignore, passes reciprocity
+        ldata["sheets_published"] = ["de"]
+        ldata["sheets_served"] = ["de"]
+        lf.write_text(json.dumps(ldata, indent=2) + "\n", encoding="utf-8")
+
+        build_sheets.build(g, ref="main", root=root)
+        ai_served = set((root / ".assetsignore").read_text(encoding="utf-8").split())
+        en_s_html = (root / "countries/fr/index.html").read_text(encoding="utf-8")
+        de_s_html = (root / "de/countries/fr/index.html").read_text(encoding="utf-8")
+        en_f_html = (root / "countries/fr/all/index.html").read_text(encoding="utf-8")
+        de_f_html = (root / "de/countries/fr/all/index.html").read_text(encoding="utf-8")
+        want_short_en = '<link rel="alternate" hreflang="en" href="https://sortinggeography.com/countries/fr/">'
+        want_short_de = '<link rel="alternate" hreflang="de" href="https://sortinggeography.com/de/countries/fr/">'
+        want_short_xd = '<link rel="alternate" hreflang="x-default" href="https://sortinggeography.com/countries/fr/">'
+        want_full_en = '<link rel="alternate" hreflang="en" href="https://sortinggeography.com/countries/fr/all/">'
+        want_full_de = '<link rel="alternate" hreflang="de" href="https://sortinggeography.com/de/countries/fr/all/">'
+        want_full_xd = '<link rel="alternate" hreflang="x-default" href="https://sortinggeography.com/countries/fr/all/">'
+        served_ok = (
+            "/de/countries/" not in ai_served
+            and all(x in en_s_html and x in de_s_html for x in (want_short_en, want_short_de, want_short_xd))
+            and all(x in en_f_html and x in de_f_html for x in (want_full_en, want_full_de, want_full_xd))
+            and not build_sheets.check(root)
+            and not build_seo.reciprocity(root)
+            and not build_launch.check(root)
+        )
+        _rec(served_ok, "served language ('de') removed from .assetsignore, present in reciprocal hreflang both ways, passes sheets/seo/launch checks")
+    finally:
+        site_i18n._load.cache_clear()
+        shutil.rmtree(g)
+        shutil.rmtree(root)
+
+
+_check_sheets_i18n()
 
 if failures:
     print(f"\n{len(failures)} mutation case(s) wrong:")

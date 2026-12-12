@@ -113,10 +113,89 @@ ANSWERS_KEYS = (
     "answersOfflineChooseWorldle",
     "answersOfflineChooseGloble",
 )
+# Country-sheet template keys: required in site_en.arb; all-or-nothing in
+# non-English site_<lang>.arb (a language's sheets are built only when it is in
+# sheets_published AND its ARB has every key here).
+SHEET_KEYS = (
+    "sheetTitleShort",
+    "sheetTitleFull",
+    "sheetMetaDescription",
+    "sheetFromGameBack",
+    "sheetFromGameStatus",
+    "sheetSubnavAria",
+    "sheetBackToSummary",
+    "sheetBreadcrumbCountries",
+    "sheetMetaRegion",
+    "sheetMetaBorders",
+    "sheetBordersNoneIsland",
+    "sheetMapToggleAria",
+    "sheetMapLocalAriaWithCapital",
+    "sheetMapLocalAria",
+    "sheetMapWorldAria",
+    "sheetMapHintLocal",
+    "sheetMapHintWorld",
+    "sheetMapCaptionDefault",
+    "sheetMapCaptionAu",
+    "sheetMapCaptionFr",
+    "sheetMapCaptionNl",
+    "sheetMapCaptionUs",
+    "sheetMapCaptionZa",
+    "sheetMapAttribution",
+    "sheetStandoutHeading",
+    "sheetRankBadge",
+    "sheetRankOfTotal",
+    "sheetRankOfTotalTied",
+    "sheetNoData",
+    "sheetNotRanked",
+    "sheetAxisOverrideForeignBornShare",
+    "sheetSeeAllFacts",
+    "sheetShowingHighlights",
+    "sheetHowRankFootnote",
+    "sheetPlayCardHeading",
+    "sheetPlayCardCountAll",
+    "sheetPlayCardCountPartial",
+    "sheetSectionSize",
+    "sheetSectionHeightWater",
+    "sheetSectionLand",
+    "sheetSectionPeopleCities",
+    "sheetSectionEconomy",
+    "sheetSectionGovernment",
+    "sheetSectionFarming",
+    "sheetSectionFood",
+    "sheetSectionEnergy",
+    "sheetSectionTransport",
+    "sheetSectionPlay",
+    "sheetSectionShortLand",
+    "sheetSectionShortPeople",
+    "sheetSectionShortWork",
+    "sheetSectionOther",
+    "sheetNoteLabelDifferentDefinitions",
+    "sheetNoteLabelDifferentYears",
+    "sheetNoteLabelDifferentSourcesYears",
+    "sheetNoteLabelWhyExceed100Pct",
+    "sheetNoteLabelWhyExceeds100",
+    "sheetNoteLabelWhyBelow40Pct",
+    "sheetNoteForestAgriBarren",
+    "sheetNoteAgriBarren",
+    "sheetNotePastureBarren",
+    "sheetNoteWaterStressGt100",
+    "sheetNoteEnergySelfSufficiencyGt100",
+    "sheetNoteForeignBornShareVsPop",
+    "sheetNoteEmigrantsPctVsPop",
+    "sheetNotePopGrowthVsComponents",
+    "sheetNoteLargestCityGtUrban",
+    "sheetNoteCapitalGtUrban",
+    "sheetNoteLandNeighboursZeroBoundary",
+    "sheetNoteForestPctVsArea",
+    "sheetNoteMaizeWheatGtCereal",
+    "sheetNoteWheatGtCereal",
+    "sheetNoteFemaleShareBelow40",
+)
 OPTIONAL_GROUPS = (
     frozenset(HOW_TO_PLAY_KEYS),
     frozenset((EXAMPLE_LABEL_KEY,)),
     frozenset(ANSWERS_KEYS),
+    frozenset(SHEET_KEYS),
 )
 OPTIONAL_KEYS = frozenset().union(*OPTIONAL_GROUPS)
 
@@ -135,6 +214,11 @@ def has_example_label(s: dict[str, str]) -> bool:
 def has_answers(s: dict[str, str]) -> bool:
     """True when every /answers/ question-page key is present and non-empty."""
     return all(isinstance(s.get(k), str) and s[k].strip() for k in ANSWERS_KEYS)
+
+
+def has_sheets(s: dict[str, str]) -> bool:
+    """True when every country-sheet template key is present and non-empty."""
+    return all(isinstance(s.get(k), str) and s[k].strip() for k in SHEET_KEYS)
 
 
 def arb_name(lang: str) -> str:
@@ -235,6 +319,63 @@ def served(root: pathlib.Path = ROOT) -> list[str]:
     return s
 
 
+def sheets_published(root: pathlib.Path = ROOT) -> list[str]:
+    """Languages whose country sheets are BUILT (must also have every SHEET_KEYS key in site_<lang>.arb)."""
+    return _langs(root, "sheets_published")
+
+
+def sheets_served(root: pathlib.Path = ROOT) -> list[str]:
+    """Languages whose country sheets are SERVED (in sheets_published and not held in .assetsignore)."""
+    s = _langs(root, "sheets_served")
+    not_built = sorted(set(s) - set(sheets_published(root)))
+    if not_built:
+        raise SystemExit(f"{LANGS_FILE}: sheets_served {not_built} but not sheets_published (no sheets built)")
+    return s
+
+
+def held_sheet_paths(root: pathlib.Path = ROOT) -> list[str]:
+    """Root-anchored .assetsignore subpath lines for languages in sheets_published but not sheets_served."""
+    s_served = set(sheets_served(root))
+    return [f"/{folder(lg)}countries/" for lg in sheets_published(root) if lg not in s_served]
+
+
+def assetsignore_entries(root: pathlib.Path = ROOT) -> set[str]:
+    """Normalized entries from .assetsignore (leading/trailing slashes stripped, comments skipped)."""
+    f = root / ".assetsignore"
+    if not f.exists():
+        return set()
+    return {
+        ln.strip().strip("/")
+        for ln in f.read_text(encoding="utf-8").splitlines()
+        if ln.strip() and not ln.strip().startswith("#")
+    }
+
+
+def is_assetsignored(
+    rel: str | pathlib.Path,
+    entries: set[str] | None = None,
+    root: pathlib.Path = ROOT,
+) -> bool:
+    """True when repo-relative path `rel` matches any top-level or subpath entry in .assetsignore."""
+    if entries is None:
+        entries = assetsignore_entries(root)
+    posix = pathlib.PurePosixPath(str(rel).replace("\\", "/")).as_posix().lstrip("/")
+    parts = [p for p in posix.split("/") if p]
+    for i in range(1, len(parts) + 1):
+        if "/".join(parts[:i]) in entries:
+            return True
+    return False
+
+
+def locale_from_folder(tag: str) -> str | None:
+    """Map a lowercase URL folder tag ('pt-pt', 'es-419', 'de') to its canonical GAME_LOCALES tag."""
+    low = tag.lower().strip("/")
+    for lg in GAME_LOCALES:
+        if lg.lower() == low:
+            return lg
+    return None
+
+
 def switch_labels(root: pathlib.Path = ROOT) -> dict[str, str]:
     """Localized Settings switch labels pulled from the game's packages/sort_platform/l10n/app_<tag>.arb
     (key settingsShareUsage, Story 18.4)."""
@@ -269,6 +410,18 @@ def page_lang(text: str) -> str:
 def cldr(lang: str, ms: int, isos: tuple[str, ...] = ()) -> dict:
     out = subprocess.run(["node", str(ROOT / "scripts" / "cldr.mjs"), lang, str(ms), *isos],
                          capture_output=True, text=True, check=True).stdout
+    return json.loads(out)
+
+
+def cldr_batch(payload: dict) -> dict:
+    """Batch CLDR formatting for country sheets via scripts/cldr.mjs --batch (one Node call per language)."""
+    out = subprocess.run(
+        ["node", str(ROOT / "scripts" / "cldr.mjs"), "--batch"],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
     return json.loads(out)
 
 

@@ -751,5 +751,297 @@
   "answersOfflineChooseGloble": "Choose Globle if you want a browser game where you figure out the mystery country in as few guesses as possible.",
   "@answersOfflineChooseGloble": {
     "description": "When to choose Globle on /answers/offline-geography-quiz-app/."
+  },
+  "sheetTitleShort": "{country} — Sorting Geography",
+  "@sheetTitleShort": {
+    "description": "Browser tab <title> on a country summary sheet. {country} is the localized country name. Keep 'Sorting Geography' in English except in Russian (use the translated brand name)."
+  },
+  "sheetTitleFull": "All facts about {country} — Sorting Geography",
+  "@sheetTitleFull": {
+    "description": "Browser tab <title> on a country full-facts sheet (/all/). {country} is the localized country name. Keep 'Sorting Geography' in English except in Russian (use the translated brand name)."
+  },
+  "sheetMetaDescription": "Real, sourced facts and world rankings for {country} from Sorting Geography: size, borders, people, economy, food and energy.",
+  "@sheetMetaDescription": {
+    "description": "HTML <meta name=\"description\"> on country summary and full-facts sheets. {country} is the localized country name. Keep 'Sorting Geography' in English except in Russian (use the translated brand name)."
+  },
+  "sheetFromGameBack": "Back to the game",
+  "@sheetFromGameBack": {
+    "description": "Link label in the top bar (.fromgame) when a country sheet is opened outside the in-app webview, returning to the Sorting Geography home page."
+  },
+  "sheetFromGameStatus": "Opened from the game",
+  "@sheetFromGameStatus": {
+    "description": "Status text beside the back link in the top bar (.fromgame) on country sheets."
+  },
+  "sheetSubnavAria": "Country sheet view",
+  "@sheetSubnavAria": {
+    "description": "Screen-reader aria-label on the sub-navigation bar (.a-subnav) on the full-facts country sheet (/all/)."
+  },
+  "sheetBackToSummary": "Back to the summary",
+  "@sheetBackToSummary": {
+    "description": "Link label in the sub-navigation bar (.a-subnav) on the full-facts country sheet (/all/), returning to the summary sheet."
+  },
+  "sheetBreadcrumbCountries": "Countries",
+  "@sheetBreadcrumbCountries": {
+    "description": "Breadcrumb prefix in the hero eyebrow above the country name ('Countries › {continent}')."
+  },
+  "sheetMetaRegion": "Region",
+  "@sheetMetaRegion": {
+    "description": "Hero metadata label for the country's continent or UN region."
+  },
+  "sheetMetaBorders": "Borders",
+  "@sheetMetaBorders": {
+    "description": "Hero metadata label for the country's land-bordering neighbours list."
+  },
+  "sheetBordersNoneIsland": "None (island)",
+  "@sheetBordersNoneIsland": {
+    "description": "Hero metadata value under Borders when the country has no land borders."
+  },
+  "sheetMapToggleAria": "Switch between close-up map and world map of {country}",
+  "@sheetMapToggleAria": {
+    "description": "Screen-reader aria-label on the locator-map toggle checkbox. {country} is the localized country name."
+  },
+  "sheetMapLocalAriaWithCapital": "Locator map of {country} showing {capital}.",
+  "@sheetMapLocalAriaWithCapital": {
+    "description": "Screen-reader aria-label on the close-up locator map SVG when the country has a capital marker. {country} is the localized country name; {capital} is the localized capital city name."
+  },
+  "sheetMapLocalAria": "Locator map of {country}.",
+  "@sheetMapLocalAria": {
+    "description": "Screen-reader aria-label on the close-up locator map SVG when no capital marker is shown. {country} is the localized country name."
+  },
+  "sheetMapWorldAria": "World map showing where {country} is.",
+  "@sheetMapWorldAria": {
+    "description": "Screen-reader aria-label on the zoomed-out world map SVG. {country} is the localized country name."
+  },
+  "sheetMapHintLocal": "Tap the map to see where it is in the world",
+  "@sheetMapHintLocal": {
+    "description": "Hint caption shown on the close-up locator map prompting the reader to tap to zoom out to the world map."
+  },
+  "sheetMapHintWorld": "Tap the map to zoom back in",
+  "@sheetMapHintWorld": {
+    "description": "Hint caption shown on the world map prompting the reader to tap to zoom back in to the close-up map."
+  },
+  "sheetMapCaptionDefault": "{country} as the game counts it.",
+  "@sheetMapCaptionDefault": {
+    "description": "Default locator map caption explaining the territory shown. {country} is the localized country name."
+  },
+  "sheetMapCaptionAu": "Mainland Australia and Tasmania shown.",
+  "@sheetMapCaptionAu": {
+    "description": "Custom locator map caption on Australia's country sheet explaining which parts of the country are framed."
+  },
+  "sheetMapCaptionFr": "Metropolitan France and Corsica shown; figures count the whole country.",
+  "@sheetMapCaptionFr": {
+    "description": "Custom locator map caption on France's country sheet explaining that the map frames Metropolitan France and Corsica while statistics cover the whole country."
+  },
+  "sheetMapCaptionNl": "The European Netherlands shown.",
+  "@sheetMapCaptionNl": {
+    "description": "Custom locator map caption on the Netherlands' country sheet explaining that the map frames the European Netherlands."
+  },
+  "sheetMapCaptionUs": "The 50 states of the United States shown.",
+  "@sheetMapCaptionUs": {
+    "description": "Custom locator map caption on the United States' country sheet explaining that the map frames the 50 states."
+  },
+  "sheetMapCaptionZa": "Mainland South Africa shown.",
+  "@sheetMapCaptionZa": {
+    "description": "Custom locator map caption on South Africa's country sheet explaining that the map frames mainland South Africa."
+  },
+  "sheetMapAttribution": "Map: Natural Earth 1:50m, public domain.",
+  "@sheetMapAttribution": {
+    "description": "Map credit under the country map. 'Natural Earth 1:50m' is the dataset's own name: keep it exactly as written."
+  },
+  "sheetStandoutHeading": "Where {country} stands out",
+  "@sheetStandoutHeading": {
+    "description": "Section heading above the standout mini-boards on the summary country sheet. {country} is the localized country name."
+  },
+  "sheetRankBadge": "{rank}",
+  "@sheetRankBadge": {
+    "description": "Compact rank badge in each row of a standout mini-board on the summary country sheet. {rank} is a ready-made ordinal in the page's language (en '1st', de '1.', ja '1位', ru '№ 1'), so the text stays just {rank}."
+  },
+  "sheetRankOfTotal": "{rank} of {total}",
+  "@sheetRankOfTotal": {
+    "description": "Untied rank label on fact cards and mini-boards. {rank} is a ready-made ordinal in the page's language (en '1st', de '1.'); {total} is the number of countries with data for that measure."
+  },
+  "sheetRankOfTotalTied": "{rank} of {total}, tied with {tied}",
+  "@sheetRankOfTotalTied": {
+    "description": "Tied rank label on fact cards and mini-boards. {rank} is a ready-made ordinal in the page's language (en '1st', de '1.'); {total} is the number of countries with data; {tied} is the count of other countries tied at the same rank."
+  },
+  "sheetNoData": "No data",
+  "@sheetNoData": {
+    "description": "Value label shown on a full-facts country sheet card when the primary source has no figure for this country."
+  },
+  "sheetNotRanked": "Not ranked",
+  "@sheetNotRanked": {
+    "description": "Rank label shown beside 'No data' on a full-facts country sheet card when the country has no figure for that measure."
+  },
+  "sheetAxisOverrideForeignBornShare": "Share of people born abroad",
+  "@sheetAxisOverrideForeignBornShare": {
+    "description": "Sheet-only display title override for the foreign_born_share_pct measure so it stays distinct from migrant_stock_total after the (%) unit is split out."
+  },
+  "sheetSeeAllFacts": "See all {count} facts about {country}",
+  "@sheetSeeAllFacts": {
+    "description": "Closing link on the summary country sheet leading to the full-facts page (/all/). {count} is the total number of measures shown on the full sheet; {country} is the localized country name."
+  },
+  "sheetShowingHighlights": "Showing {shown} highlights for {country}.",
+  "@sheetShowingHighlights": {
+    "description": "First sentence of the methodology footnote (.a-how) on the summary country sheet. {shown} is the number of highlighted facts displayed; {country} is the localized country name."
+  },
+  "sheetHowRankFootnote": "Rank counts from the highest value among the countries that have data: 1st is the most. Ties share a rank. Data version {version}, {date}.",
+  "@sheetHowRankFootnote": {
+    "description": "Methodology footnote (.a-how) at the bottom of both summary and full country sheets explaining ranking and data vintage. {version} is the numeric data version; {date} is the localized data release date from CLDR."
+  },
+  "sheetPlayCardHeading": "Sort {country} against four others",
+  "@sheetPlayCardHeading": {
+    "description": "Heading (<h3>) of the play-the-game promo card on country sheets. {country} is the localized country name."
+  },
+  "sheetPlayCardCountAll": "The game has figures for {country} on all {total} questions.",
+  "@sheetPlayCardCountAll": {
+    "description": "Body line of the play-the-game card on country sheets when the country has data for every question in the game. {country} is the localized country name; {total} is the total number of questions."
+  },
+  "sheetPlayCardCountPartial": "The game has figures for {country} on {have} of its {total} questions.",
+  "@sheetPlayCardCountPartial": {
+    "description": "Body line of the play-the-game card on country sheets when the country has data for a subset of questions. {country} is the localized country name; {have} is the count of questions with data; {total} is the total number of questions."
+  },
+  "sheetSectionSize": "Size, sea and borders",
+  "@sheetSectionSize": {
+    "description": "Fact-section heading on summary and full country sheets covering land area, EEZ, coastline, borders and time zones."
+  },
+  "sheetSectionHeightWater": "Height and water",
+  "@sheetSectionHeightWater": {
+    "description": "Fact-section heading on full country sheets covering elevation, mountains, rivers, rainfall and water use."
+  },
+  "sheetSectionLand": "Land, forest and farming",
+  "@sheetSectionLand": {
+    "description": "Fact-section heading on full country sheets covering forest cover, wetlands, barren land and agricultural land."
+  },
+  "sheetSectionPeopleCities": "People and cities",
+  "@sheetSectionPeopleCities": {
+    "description": "Fact-section heading on full country sheets covering population, age, life expectancy, cities and migration."
+  },
+  "sheetSectionEconomy": "Economy and work",
+  "@sheetSectionEconomy": {
+    "description": "Fact-section heading on full country sheets covering GDP, prices, banking, resource rents and employment."
+  },
+  "sheetSectionGovernment": "Government",
+  "@sheetSectionGovernment": {
+    "description": "Fact-section heading on summary and full country sheets covering governance indicators."
+  },
+  "sheetSectionFarming": "Farming and fishing",
+  "@sheetSectionFarming": {
+    "description": "Fact-section heading on full country sheets covering crop production, fisheries and livestock."
+  },
+  "sheetSectionFood": "Food supply",
+  "@sheetSectionFood": {
+    "description": "Fact-section heading on full country sheets covering daily calorie and food supply per person."
+  },
+  "sheetSectionEnergy": "Energy and emissions",
+  "@sheetSectionEnergy": {
+    "description": "Fact-section heading on full country sheets covering electricity mix, fossil fuels and CO2 emissions."
+  },
+  "sheetSectionTransport": "Transport",
+  "@sheetSectionTransport": {
+    "description": "Fact-section heading on full country sheets covering airports, roads, railways, waterways and merchant ships."
+  },
+  "sheetSectionPlay": "Football and chess",
+  "@sheetSectionPlay": {
+    "description": "Fact-section heading on summary and full country sheets covering international football and chess grandmasters."
+  },
+  "sheetSectionShortLand": "Land and height",
+  "@sheetSectionShortLand": {
+    "description": "Combined fact-section heading on summary country sheets grouping height, water, land and forest highlights."
+  },
+  "sheetSectionShortPeople": "People",
+  "@sheetSectionShortPeople": {
+    "description": "Fact-section heading on summary country sheets for population and demography highlights."
+  },
+  "sheetSectionShortWork": "Food, power and travel",
+  "@sheetSectionShortWork": {
+    "description": "Combined fact-section heading on summary country sheets grouping economy, farming, food, energy and transport highlights."
+  },
+  "sheetSectionOther": "Other measures",
+  "@sheetSectionOther": {
+    "description": "Fallback fact-section heading on country sheets for any published measure not assigned to a named section."
+  },
+  "sheetNoteLabelDifferentDefinitions": "Different definitions",
+  "@sheetNoteLabelDifferentDefinitions": {
+    "description": "Bold prefix label on a data-consistency note explaining that two shown measures use different definitions."
+  },
+  "sheetNoteLabelDifferentYears": "Different years",
+  "@sheetNoteLabelDifferentYears": {
+    "description": "Bold prefix label on a data-consistency note explaining that two shown measures come from different years."
+  },
+  "sheetNoteLabelDifferentSourcesYears": "Different sources and years",
+  "@sheetNoteLabelDifferentSourcesYears": {
+    "description": "Bold prefix label on a data-consistency note explaining that two shown measures come from different sources and years."
+  },
+  "sheetNoteLabelWhyExceed100Pct": "Why this can exceed 100%",
+  "@sheetNoteLabelWhyExceed100Pct": {
+    "description": "Bold prefix label on a data-consistency note explaining why a percentage ratio (water stress) can exceed 100%."
+  },
+  "sheetNoteLabelWhyExceeds100": "Why this exceeds 100",
+  "@sheetNoteLabelWhyExceeds100": {
+    "description": "Bold prefix label on a data-consistency note explaining why energy self-sufficiency per 100 used can exceed 100."
+  },
+  "sheetNoteLabelWhyBelow40Pct": "Why this is below 40%",
+  "@sheetNoteLabelWhyBelow40Pct": {
+    "description": "Bold prefix label on a data-consistency note explaining why the female share of resident population is below 40%."
+  },
+  "sheetNoteForestAgriBarren": "Forest cover and agricultural land (FAO land use, where agricultural land includes arid grazing land as permanent pasture) overlap with desert and bare rock (ESA WorldCover 2021 satellite land cover), so their shares can add to more than 100%.",
+  "@sheetNoteForestAgriBarren": {
+    "description": "Data-consistency note body on country sheets (rule forest_plus_agri_plus_barren_gt_102) explaining why forest cover, agricultural land and barren land can sum to more than 100%."
+  },
+  "sheetNoteAgriBarren": "Agricultural land (FAO land use, which includes arid grazing land as permanent pasture) overlaps with desert and bare rock (ESA WorldCover 2021 satellite land cover), so the same arid land is counted in both.",
+  "@sheetNoteAgriBarren": {
+    "description": "Data-consistency note body on country sheets (rule agri_plus_barren_gt_102) explaining why agricultural land and barren land overlap."
+  },
+  "sheetNotePastureBarren": "Land used for grazing (FAOSTAT land use, which includes arid grazing land) overlaps with desert and bare rock (ESA WorldCover 2021 satellite land cover).",
+  "@sheetNotePastureBarren": {
+    "description": "Data-consistency note body on country sheets (rule pasture_plus_barren_gt_102) explaining why grazing land and barren land overlap."
+  },
+  "sheetNoteWaterStressGt100": "Fresh water already used up compares withdrawals with internal renewable water; it exceeds 100% where desalination, groundwater or water reuse supply demand.",
+  "@sheetNoteWaterStressGt100": {
+    "description": "Data-consistency note body on country sheets (rule share_gt_100:water_stress_pct) explaining why water stress can exceed 100%."
+  },
+  "sheetNoteEnergySelfSufficiencyGt100": "Energy made at home per 100 used divides total primary energy production by total consumption, so net energy exporters score above 100.",
+  "@sheetNoteEnergySelfSufficiencyGt100": {
+    "description": "Data-consistency note body on country sheets (rule share_gt_100:energy_self_sufficiency_pct) explaining why energy self-sufficiency exceeds 100 for net energy exporters."
+  },
+  "sheetNoteForeignBornShareVsPop": "Share of people born abroad (%) divides UN DESA mid-2020 migrant stock by UN mid-2020 resident population, whereas Population is World Bank, WDI 2023.",
+  "@sheetNoteForeignBornShareVsPop": {
+    "description": "Data-consistency note body on country sheets (rule foreign_born_share_vs_stock_over_pop) explaining the year difference between foreign-born share and total population."
+  },
+  "sheetNoteEmigrantsPctVsPop": "Share of its people living abroad (%) divides UN DESA mid-2020 emigrants by UN mid-2020 resident population, whereas Population is World Bank, WDI 2023.",
+  "@sheetNoteEmigrantsPctVsPop": {
+    "description": "Data-consistency note body on country sheets (rule emigrants_pct_vs_total_over_pop) explaining the year difference between emigrants share and total population."
+  },
+  "sheetNotePopGrowthVsComponents": "Births and deaths come from CIA World Factbook 2024 (2023 estimates), while population growth and net migration come from UN World Population Prospects 2024 via World Bank, WDI (2023).",
+  "@sheetNotePopGrowthVsComponents": {
+    "description": "Data-consistency note body on country sheets (rule pop_growth_vs_components) explaining why birth/death rates and population growth/net migration come from different sources and years."
+  },
+  "sheetNoteLargestCityGtUrban": "Biggest city uses UN DESA 2025 Degree of Urbanisation city boundaries, whereas urban population (%) uses the country's own national administrative definition (World Bank, WDI 2023).",
+  "@sheetNoteLargestCityGtUrban": {
+    "description": "Data-consistency note body on country sheets (rule largest_city_gt_urban_pop) explaining why largest city population can exceed urban population share."
+  },
+  "sheetNoteCapitalGtUrban": "Capital population uses UN DESA 2025 Degree of Urbanisation city boundaries (mid-2025), whereas urban population (%) uses national statistical definitions (World Bank, WDI 2023).",
+  "@sheetNoteCapitalGtUrban": {
+    "description": "Data-consistency note body on country sheets (rule capital_gt_urban_pop) explaining why capital population can exceed urban population share."
+  },
+  "sheetNoteLandNeighboursZeroBoundary": "Land borders (km) from CIA World Factbook 2024 counts boundaries with non-sovereign territories, whereas Number of land borders from GeoNames counts sovereign neighbours only.",
+  "@sheetNoteLandNeighboursZeroBoundary": {
+    "description": "Data-consistency note body on country sheets (rule land_neighbours_0_but_boundary_gt_0) explaining why a country can have 0 sovereign land neighbours yet a non-zero land boundary length."
+  },
+  "sheetNoteForestPctVsArea": "Forest cover (%) and forest area are FAO 2020 figures using 2020 land area, whereas Land area is World Bank, WDI 2023.",
+  "@sheetNoteForestPctVsArea": {
+    "description": "Data-consistency note body on country sheets (rule forest_pct_vs_area_over_land) explaining the 2020 vs 2023 land-area denominator difference."
+  },
+  "sheetNoteMaizeWheatGtCereal": "Wheat grown is from 2022 while corn grown and cereal production are from 2023, so their sum can exceed 2023 total cereals.",
+  "@sheetNoteMaizeWheatGtCereal": {
+    "description": "Data-consistency note body on country sheets (rule maize_plus_wheat_gt_cereal) explaining why 2022 wheat plus 2023 corn can exceed 2023 total cereals."
+  },
+  "sheetNoteWheatGtCereal": "Wheat grown is from 2022 while cereal production is from 2023.",
+  "@sheetNoteWheatGtCereal": {
+    "description": "Data-consistency note body on country sheets (rule wheat_gt_cereal) explaining why 2022 wheat production can exceed 2023 total cereals."
+  },
+  "sheetNoteFemaleShareBelow40": "A large, mostly male expatriate and migrant workforce pushes the female share of the total resident population below 40%.",
+  "@sheetNoteFemaleShareBelow40": {
+    "description": "Data-consistency note body on country sheets (rule female_share_outside_40_60) explaining why the female share of resident population is below 40%."
   }
 }

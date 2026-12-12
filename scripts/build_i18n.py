@@ -467,6 +467,12 @@ def gates(root: pathlib.Path = ROOT) -> list[str]:
     missing_en_htp = [k for k in site_i18n.HOW_TO_PLAY_KEYS if k not in en or not en[k].strip()]
     if missing_en_htp:
         bad.append(f"site_en.arb: missing how-to-play keys {missing_en_htp}")
+    missing_en_sheets = [k for k in site_i18n.SHEET_KEYS if k not in en or not en[k].strip()]
+    if missing_en_sheets:
+        bad.append(f"site_en.arb: missing sheet keys {missing_en_sheets}")
+    unlisted_sheets = sorted(k for k in en if k.startswith("sheet") and k not in site_i18n.SHEET_KEYS)
+    if unlisted_sheets:
+        bad.append(f"site_i18n.SHEET_KEYS: missing sheet* keys from site_en.arb: {unlisted_sheets}")
     bad.extend(check_home_example_board(root))
     bad.extend(check_answers_pages(root))
     for fname in HOW_TO_PLAY_FILES:
@@ -553,7 +559,8 @@ def _lines(f: pathlib.Path) -> set[str]:
 
 
 def assetsignore_text(root: pathlib.Path = ROOT) -> str:
-    """.assetsignore with exactly the held language folders; every other line kept as it is."""
+    """.assetsignore with exactly the held language folders; every other line (including subpath holds like
+    /<lang>/countries/ managed by build_sheets.py) is kept as it is."""
     f = root / ASSETSIGNORE
     managed = {site_i18n.folder(lg).rstrip("/") for lg in site_i18n.GAME_LOCALES}
     lines = [ln for ln in (f.read_text(encoding="utf-8").splitlines() if f.exists() else [])

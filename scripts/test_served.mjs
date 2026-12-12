@@ -12,7 +12,7 @@
 // WRANGLER="npx --yes wrangler@4.74.0").
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -20,15 +20,47 @@ import { SECURITY_HEADERS } from '../src/security.js';
 
 const SITE = new URL('../', import.meta.url);
 const NOT_SERVED = new Set(['docs', 'src', 'scripts', 'node_modules', '.git', '.github', '.wrangler', 'functions']);
-// Story 20.3c: what .assetsignore lists is never uploaded, so it must 404.
+// Story 20.3c: what .assetsignore lists (top-level or subpath like /de/countries/) is never uploaded, so it must 404.
 const IGNORED = new Set(readFileSync(new URL('.assetsignore', SITE), 'utf8').split('\n')
   .map((l) => l.trim().replace(/^\/|\/$/g, '')).filter((l) => l && !l.startsWith('#')));
+function isIgnored(rel) {
+  const parts = rel.replace(/^\/|\/$/g, '').split('/').filter(Boolean);
+  for (let i = 1; i <= parts.length; i += 1) {
+    if (IGNORED.has(parts.slice(0, i).join('/'))) return true;
+  }
+  return false;
+}
 function servedPages(dir = '') {
   return readdirSync(new URL(dir || '.', SITE), { withFileTypes: true }).flatMap((e) => {
     const rel = dir + e.name;
-    if (e.isDirectory()) return NOT_SERVED.has(e.name) || (dir === '' && IGNORED.has(e.name)) || e.name.startsWith('.') ? [] : servedPages(rel + '/');
+    if (e.isDirectory()) return NOT_SERVED.has(e.name) || isIgnored(rel) || e.name.startsWith('.') ? [] : servedPages(rel + '/');
     return e.name.endsWith('.html') ? [rel] : [];
   });
+}
+
+// Sample translated country sheets (5 countries per served language, short + full)
+// so serial worker checks stay fast even with ~3,500 pages on disk.
+const TRANSLATED_SHEET_RE = /^([a-z]{2,3}(?:-[a-z0-9]{2,4})?)\/countries\/([a-z]{2})\/(?:all\/)?index\.html$/;
+const TRANSLATED_SHEET_SAMPLE = 5;
+function pagesToCheck() {
+  const all = servedPages();
+  const pickedByLang = new Map();
+  const out = [];
+  for (const page of all) {
+    const m = TRANSLATED_SHEET_RE.exec(page);
+    if (!m) {
+      out.push(page);
+      continue;
+    }
+    const [, lang, iso] = m;
+    if (!pickedByLang.has(lang)) pickedByLang.set(lang, new Set());
+    const picked = pickedByLang.get(lang);
+    if (picked.has(iso) || picked.size < TRANSLATED_SHEET_SAMPLE) {
+      picked.add(iso);
+      out.push(page);
+    }
+  }
+  return out;
 }
 
 async function freePort() {
@@ -130,7 +162,7 @@ function stripOnlyPost(html) {
   return out;
 }
 
-for (const page of servedPages()) {
+for (const page of pagesToCheck()) {
   test(`${page} as the real worker sends it: no comment, pre-launch .only-post stripped, nothing else changed`, async () => {
     const source = readFileSync(new URL(page, SITE), 'utf8');
     // The asset layer serves /x/index.html at /x/ and /x.html at /x (it
@@ -177,6 +209,25 @@ for (const dir of UNSERVED_PAGES) {
       assert.notEqual(res.status, 200, `${path}: HTTP ${res.status}`);
       assert.equal(body.includes('Become a tester'), false, `${path}: the page itself came back`);
     }
+  });
+}
+
+// Held subpath entries in .assetsignore (e.g. /de/countries/) must not be served by the real worker.
+const UNSERVED_SUBPATHS = [...IGNORED].filter((entry) => {
+  if (!entry.includes('/') || NOT_SERVED.has(entry.split('/')[0])) return false;
+  try {
+    return statSync(new URL(entry, SITE)).isDirectory();
+  } catch {
+    return false;
+  }
+});
+for (const subpath of UNSERVED_SUBPATHS) {
+  test(`/${subpath}/ is listed in .assetsignore, so the real worker does not serve it`, async () => {
+    const entries = readdirSync(new URL(subpath, SITE), { withFileTypes: true }).filter((e) => e.isDirectory());
+    const sample = entries.length > 0 ? `/${subpath}/${entries[0].name}/` : `/${subpath}/`;
+    const res = await fetch(base + sample, { headers: { Accept: 'text/html' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
+    await res.text();
+    assert.notEqual(res.status, 200, `${sample}: HTTP ${res.status}`);
   });
 }
 
@@ -356,3 +407,30 @@ test('country pages without from=app (and non-country pages with from=app) are b
     }
   }
 });
+
+// If any translated country sheet is served, verify ?from=app works on it in the real worker too.
+const FIRST_SERVED_TRANSLATED = servedPages().find((p) => TRANSLATED_SHEET_RE.test(p) && !p.endsWith('/all/index.html'));
+if (FIRST_SERVED_TRANSLATED) {
+  const m = TRANSLATED_SHEET_RE.exec(FIRST_SERVED_TRANSLATED);
+  const tLang = m[1];
+  const tIso = m[2];
+  test(`translated country page /${tLang}/countries/${tIso}/ with ?from=app strips .fromgame, rewrites links, and sets private no-store`, async () => {
+    const shortPath = `/${tLang}/countries/${tIso}/?from=app`;
+    const allPath = `/${tLang}/countries/${tIso}/all/?from=app`;
+    const resShort = await fetch(base + shortPath, { headers: { Accept: 'text/html' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
+    assert.equal(resShort.status, 200);
+    assert.equal(resShort.headers.get('Cache-Control'), 'private, no-store');
+    const bodyShort = await resShort.text();
+    assert.equal(bodyShort.includes('class="fromgame"'), false);
+    assert.ok(bodyShort.includes(`href="/${tLang}/countries/${tIso}/all/?from=app"`));
+    assert.equal(bodyShort.includes('href="./all/"'), false);
+
+    const resAll = await fetch(base + allPath, { headers: { Accept: 'text/html' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
+    assert.equal(resAll.status, 200);
+    assert.equal(resAll.headers.get('Cache-Control'), 'private, no-store');
+    const bodyAll = await resAll.text();
+    assert.equal(bodyAll.includes('class="fromgame"'), false);
+    assert.ok(bodyAll.includes(`href="/${tLang}/countries/${tIso}/?from=app"`));
+    assert.equal(bodyAll.includes('href="../"'), false);
+  });
+}
