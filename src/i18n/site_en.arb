@@ -600,7 +600,7 @@
   "@answersGameGlobleWhat": {
     "description": "Factual summary of Globle in the /answers/ comparison table."
   },
-  "answersGameGlobleAccess": "Web browser (apps and pricing not checked).",
+  "answersGameGlobleAccess": "Web browser.",
   "@answersGameGlobleAccess": {
     "description": "Factual platform and access summary of Globle in the /answers/ comparison table."
   },
@@ -608,7 +608,7 @@
   "@answersGameSeterraWhat": {
     "description": "Factual summary of Seterra in the /answers/ comparison table."
   },
-  "answersGameSeterraAccess": "Web and app; Google Play listing says no ads or in-app purchases and offline play supported (iOS listing not checked).",
+  "answersGameSeterraAccess": "Web, and an Android app whose Google Play listing says: no ads or in-app purchases, offline play supported.",
   "@answersGameSeterraAccess": {
     "description": "Factual platform and access summary of Seterra in the /answers/ comparison table. Google Play before iOS."
   },
@@ -616,7 +616,7 @@
   "@answersGameGeoGuessrWhat": {
     "description": "Factual summary of GeoGuessr in the /answers/ comparison table."
   },
-  "answersGameGeoGuessrAccess": "Web and app; Google Play listing says free to download with free daily gameplay, and paid access unlocks additional maps, game modes, multiplayer experiences, and competitive features (iOS listing not checked).",
+  "answersGameGeoGuessrAccess": "Web, and an Android app whose Google Play listing says it is free to download with free daily gameplay; a subscription unlocks more maps, game modes, multiplayer and competitive features.",
   "@answersGameGeoGuessrAccess": {
     "description": "Factual platform and access summary of GeoGuessr in the /answers/ comparison table. Google Play before iOS."
   },
@@ -636,7 +636,7 @@
   "@answersGameCountryleAccess": {
     "description": "Factual platform and access summary of Countryle in the /answers/ comparison table."
   },
-  "answersGameTradleWhat": "Game from the OEC where you learn about the exports of countries.",
+  "answersGameTradleWhat": "Game from the Observatory of Economic Complexity (OEC) where you learn about the exports of countries.",
   "@answersGameTradleWhat": {
     "description": "Factual summary of Tradle in the /answers/ comparison table."
   },
@@ -728,7 +728,7 @@
   "@answersOfflineMeta": {
     "description": "Search-result meta description for /answers/offline-geography-quiz-app/. Android before iOS."
   },
-  "answersOfflineAnswer": "Yes. Sorting Geography works offline on Android and iOS phones and tablets because all of its countries, flags, and measured numbers live inside the app, with no account needed. Seterra is another map quiz option whose Google Play listing states that offline play is supported (iOS listing not checked).",
+  "answersOfflineAnswer": "Yes. Sorting Geography works offline on Android and iOS phones and tablets because all of its countries, flags, and measured numbers live inside the app, with no account needed. Seterra is another map quiz option: its Google Play listing says offline play is supported.",
   "@answersOfflineAnswer": {
     "description": "Direct 2-3 sentence answer at the top of /answers/offline-geography-quiz-app/. Android and Google Play before iOS."
   },
@@ -736,7 +736,7 @@
   "@answersOfflineHowExtra": {
     "description": "Extra paragraph on offline play in Sorting Geography."
   },
-  "answersOfflineChooseSeterra": "Choose Seterra if you want a map quiz with more than 300 exercises and offline play (listed on Google Play with no ads or in-app purchases; check its iOS listing separately).",
+  "answersOfflineChooseSeterra": "Choose Seterra if you want a map quiz with more than 300 exercises; its Android app is listed on Google Play with no ads or in-app purchases and offline play supported.",
   "@answersOfflineChooseSeterra": {
     "description": "When to choose Seterra on /answers/offline-geography-quiz-app/. Google Play before iOS."
   },
