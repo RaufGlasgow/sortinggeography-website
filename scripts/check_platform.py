@@ -95,6 +95,25 @@ ANDROID_ONLY = {"testers/index.html": "This test runs on Google Play, so it is f
 ANSWERS_QUESTION_EXEMPTION = "Is there a daily geography game like Worldle for iPhone and Android?"
 
 
+def _answers_question_exemptions() -> tuple[str, ...]:
+    """The English question plus its translation in each site language (key
+    answersWorldleTitle in src/i18n/site_<lang>.arb): the translated pages quote the
+    same search question in their own language, and only that exact phrase is exempt."""
+    import json
+    found = {ANSWERS_QUESTION_EXEMPTION}
+    for arb in sorted((ROOT / "src" / "i18n").glob("site_*.arb")):
+        try:
+            title = json.loads(arb.read_text(encoding="utf-8")).get("answersWorldleTitle")
+        except (OSError, ValueError):
+            continue
+        if isinstance(title, str) and title.strip():
+            found.add(re.sub(r"\s+", " ", title).strip())
+    return tuple(sorted(found, key=len, reverse=True))
+
+
+ANSWERS_QUESTION_EXEMPTIONS = _answers_question_exemptions()
+
+
 def problems_in(name: str, content: str, is_html: bool) -> list[str]:
     bad = []
     norm = name.replace("\\", "/")
@@ -105,8 +124,10 @@ def problems_in(name: str, content: str, is_html: bool) -> list[str]:
         text = re.sub(r"\s+", " ", html.unescape(raw)).strip()
         if not text:
             continue
-        if allow_answers_question and ANSWERS_QUESTION_EXEMPTION in text:
-            text = re.sub(r"\s+", " ", text.replace(ANSWERS_QUESTION_EXEMPTION, "")).strip()
+        if allow_answers_question:
+            for phrase in ANSWERS_QUESTION_EXEMPTIONS:
+                if phrase in text:
+                    text = re.sub(r"\s+", " ", text.replace(phrase, "")).strip()
             if not text:
                 continue
         short = text[:110]

@@ -434,7 +434,9 @@ def check_answers_pages(root: pathlib.Path = ROOT) -> list[str]:
             # strings come translated from the game's site pipeline (--pull) before this branch can deploy.
             missing = [k for k in site_i18n.ANSWERS_KEYS if not (s.get(k) or "").strip()]
             bad.append(f"{lang}: answers pages not translated yet ({len(missing)} keys missing); pull them from the game first")
-        expected_disclosure = (s.get("answersDisclosure") or en["answersDisclosure"]).strip()
+        # Same whitespace folding as the page text below (str.split() also splits on the narrow no-break
+        # space French puts before ':'), so a correct French line is not reported missing.
+        expected_disclosure = " ".join((s.get("answersDisclosure") or en["answersDisclosure"]).split())
         for page_name, _tpl, _path in ANSWERS_PAGES:
             rel = page_path(lang, page_name)
             p = root / rel
