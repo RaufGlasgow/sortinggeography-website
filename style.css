@@ -954,6 +954,22 @@ table.facts th {
   font-size: 15px;
   color: var(--ink);
 }
+table.compare td:first-child {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.answers-cta {
+  margin: 20px 0 24px;
+}
+.answers-cta p {
+  margin: 0;
+}
+.answers-cta .a-play-cta {
+  margin-top: 8px;
+}
+.answers-cta .ls-out {
+  margin-bottom: 10px;
+}
 
 /* =========================================================================
    COUNTRY SHEETS (Story 18.6 — Direction A "The Board")

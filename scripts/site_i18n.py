@@ -54,9 +54,69 @@ HOW_TO_PLAY_KEYS = (
 # Home-page example board label: required in site_en.arb; optional in
 # non-English site_<lang>.arb until the game's translation pipeline supplies it.
 EXAMPLE_LABEL_KEY = "exampleLabel"
+# /answers/ question-page keys: required in site_en.arb; all-or-nothing in
+# non-English site_<lang>.arb (pages fall back to English body until translated).
+ANSWERS_KEYS = (
+    "answersDisclosure",
+    "answersHowItPlaysTitle",
+    "answersHowItPlaysFacts",
+    "answersHowItPlaysAccess",
+    "answersOtherOptionsTitle",
+    "answersColGame",
+    "answersColWhatItDoes",
+    "answersColWhereAndAccess",
+    "answersWhenToChooseTitle",
+    "answersOtherGamesNote",
+    "answersRelatedTitle",
+    "answersLinkHome",
+    "answersLinkSupport",
+    "answersLinkDataSources",
+    "answersGameWorldleWhat",
+    "answersGameWorldleAccess",
+    "answersGameGlobleWhat",
+    "answersGameGlobleAccess",
+    "answersGameSeterraWhat",
+    "answersGameSeterraAccess",
+    "answersGameGeoGuessrWhat",
+    "answersGameGeoGuessrAccess",
+    "answersGameTravleWhat",
+    "answersGameTravleAccess",
+    "answersGameCountryleWhat",
+    "answersGameCountryleAccess",
+    "answersGameTradleWhat",
+    "answersGameTradleAccess",
+    "answersGameGeoGridWhat",
+    "answersGameGeoGridAccess",
+    "answersWorldleTitle",
+    "answersWorldleMeta",
+    "answersWorldleAnswer",
+    "answersWorldleHowExtra",
+    "answersWorldleChooseWorldle",
+    "answersWorldleChooseTravle",
+    "answersWorldleChooseCountryle",
+    "answersWorldleChooseGeoGrid",
+    "answersWorldleChooseGloble",
+    "answersOrderTitle",
+    "answersOrderMeta",
+    "answersOrderAnswer",
+    "answersOrderHowExtra",
+    "answersOrderChooseTradle",
+    "answersOrderChooseGeoGrid",
+    "answersOrderChooseSeterra",
+    "answersOrderChooseWorldle",
+    "answersOfflineTitle",
+    "answersOfflineMeta",
+    "answersOfflineAnswer",
+    "answersOfflineHowExtra",
+    "answersOfflineChooseSeterra",
+    "answersOfflineChooseGeoGuessr",
+    "answersOfflineChooseWorldle",
+    "answersOfflineChooseGloble",
+)
 OPTIONAL_GROUPS = (
     frozenset(HOW_TO_PLAY_KEYS),
     frozenset((EXAMPLE_LABEL_KEY,)),
+    frozenset(ANSWERS_KEYS),
 )
 OPTIONAL_KEYS = frozenset().union(*OPTIONAL_GROUPS)
 
@@ -70,6 +130,11 @@ def has_example_label(s: dict[str, str]) -> bool:
     """True when exampleLabel is present and non-empty."""
     v = s.get(EXAMPLE_LABEL_KEY)
     return isinstance(v, str) and bool(v.strip())
+
+
+def has_answers(s: dict[str, str]) -> bool:
+    """True when every /answers/ question-page key is present and non-empty."""
+    return all(isinstance(s.get(k), str) and s[k].strip() for k in ANSWERS_KEYS)
 
 
 def arb_name(lang: str) -> str:

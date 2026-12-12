@@ -74,6 +74,12 @@ def render(root: pathlib.Path = ROOT) -> str:
         f"- [Press kit]({SITE}/press/): Fact sheet, game description, data methodology, app icon, and press contact.",
         f"- [Data sources]({SITE}/credits.html): Full attribution and links for all {facts['axes']} measures (World Bank, United Nations, FAO, Natural Earth, CIA World Factbook archive, and more).",
         f"- [Terms]({SITE}/terms/): Plain-language rules for playing Sorting Geography.",
+        "",
+        "## Questions",
+        "",
+        f"- [Is there a daily geography game like Worldle for iPhone and Android?]({SITE}/answers/daily-geography-game-like-worldle/): Compares Sorting Geography with Worldle, Travle, Countryle, GeoGrid, and Globle.",
+        f"- [Is there a game where you put countries in order by size or population?]({SITE}/answers/game-put-countries-in-order/): Explains how Sorting Geography ranks five countries by one real measured fact, alongside Tradle, GeoGrid, Seterra, and Worldle.",
+        f"- [Is there a geography quiz app that works offline?]({SITE}/answers/offline-geography-quiz-app/): Covers offline geography quiz apps including Sorting Geography and Seterra, alongside GeoGuessr, Worldle, and Globle.",
     ]
     return "\n".join(lines) + "\n"
 

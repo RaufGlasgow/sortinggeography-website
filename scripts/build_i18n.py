@@ -27,6 +27,7 @@ page is what the template builds (outside its launch regions).
 from __future__ import annotations
 
 import html
+from html.parser import HTMLParser
 import json
 import pathlib
 import re
@@ -60,15 +61,36 @@ def placeholders(value: str) -> list[str]:
     return sorted(re.findall(r"\{([A-Za-z]+)\}", value))
 
 
-# The pages each language gets (pm-release 2026-11-20): home and support
-# translated; privacy is the English policy under a one-line translated note.
+# The pages each language gets (pm-release 2026-11-20): home, support and
+# answers pages (English fallback until translated); privacy is the English
+# policy under a one-line translated note.
 # name -> (template, path under the language folder, depth below it, also built for English?)
+ANSWERS_PAGES = (
+    ("answers-worldle", "src/templates/answers_worldle.html.tmpl", "answers/daily-geography-game-like-worldle/"),
+    ("answers-order", "src/templates/answers_order.html.tmpl", "answers/game-put-countries-in-order/"),
+    ("answers-offline", "src/templates/answers_offline.html.tmpl", "answers/offline-geography-quiz-app/"),
+)
+VERIFIED_EXTERNAL_URLS = frozenset({
+    "https://worldle.teuteuf.fr/",
+    "https://apps.apple.com/app/id6505002321",
+    "https://play.google.com/store/apps/details?id=fr.teuteuf.worldle.twa",
+    "https://globle-game.com/",
+    "https://www.seterra.com/",
+    "https://play.google.com/store/apps/details?id=com.seterra",
+    "https://www.geoguessr.com/",
+    "https://play.google.com/store/apps/details?id=com.geoguessr.app",
+    "https://travle.earth/",
+    "https://countryle.com/",
+    "https://games.oec.world/en/tradle",
+    "https://www.geogridgame.com/",
+})
 PAGES = {
     "index": ("src/templates/index.html.tmpl", "", 0, True),
     "support": ("src/templates/support.html.tmpl", "support/", 1, True),
     "privacy": ("src/templates/privacy.html.tmpl", "privacy/", 1, False),   # /privacy/ itself stays hand-written
+    **{name: (tpl, path, 2, True) for name, tpl, path in ANSWERS_PAGES},
 }
-LANG_TARGETS = ("", "support/", "privacy/")   # links that stay inside the visitor's language
+LANG_TARGETS = ("", "support/", "privacy/", *(path for _n, _t, path in ANSWERS_PAGES))   # links that stay inside the visitor's language
 FEATURE_REGION = re.compile(r"(<!-- feature:([a-z0-9-]+) -->)(.*?)(<!-- /feature:\2 -->)", re.S)
 
 HOW_TO_PLAY_DIR = "images/how-to-play"
@@ -211,6 +233,7 @@ def english_privacy(root: pathlib.Path, lang_root: str) -> str:
 def render(lang: str, root: pathlib.Path = ROOT, page: str = "index") -> str:
     tpl_path = PAGES[page][0]
     tpl = (root / tpl_path).read_text(encoding="utf-8")
+    en = site_i18n.strings("en", root)
     s = site_i18n.strings(lang, root)
     rp, lp = prefixes(lang, page)
     isos = tuple(sorted(set(re.findall(r"\{\{@country:([A-Z]{2})\}\}", tpl))))
@@ -235,6 +258,8 @@ def render(lang: str, root: pathlib.Path = ROOT, page: str = "index") -> str:
             return alternates(page, langs)
         if name == "@englishPrivacy":
             return english_privacy(root, rp)
+        if name == "@answersLangAttr":
+            return "" if (lang == "en" or site_i18n.has_answers(s)) else ' lang="en"'
         if name == "@howToPlayNav":
             if not site_i18n.has_how_to_play(s):
                 return ""
@@ -242,16 +267,18 @@ def render(lang: str, root: pathlib.Path = ROOT, page: str = "index") -> str:
         if name == "@howToPlay":
             return how_to_play_html(lang, s, rp, lp, root)
         if name == "@exampleLabel":
-            if not site_i18n.has_example_label(site_i18n.strings("en", root)):
+            if not site_i18n.has_example_label(en):
                 raise SystemExit(f"{tpl_path}: site_en.arb is missing or has empty {site_i18n.EXAMPLE_LABEL_KEY}")
             if not site_i18n.has_example_label(s):
                 return ""
             return f'<span class="a-board-label">{safe(s[site_i18n.EXAMPLE_LABEL_KEY], rp, lp)}</span> '
         if name.startswith("@"):
             raise SystemExit(f"{tpl_path}: unknown marker {m.group(0)}")
-        if name not in s:
-            raise SystemExit(f"{tpl_path}: {{{{{name}}}}} is not in site_en.arb")
-        return safe(s[name], rp, lp)
+        if name in s:
+            return safe(s[name], rp, lp)
+        if name in site_i18n.ANSWERS_KEYS and name in en:
+            return safe(en[name], rp, lp)
+        raise SystemExit(f"{tpl_path}: {{{{{name}}}}} is not in site_en.arb")
     return MARKER.sub(sub, tpl)
 
 
@@ -348,6 +375,92 @@ def check_home_example_board(root: pathlib.Path = ROOT) -> list[str]:
     return bad
 
 
+class _AnswersExternalLinkParser(HTMLParser):
+    """Collect external http(s) <a href> targets outside .only-post containers."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._stack: list[tuple[str, frozenset[str]]] = []
+        self.external_links: list[str] = []
+
+    def _in_only_post(self, extra: frozenset[str] = frozenset()) -> bool:
+        all_cls = [cls for _t, cls in self._stack] + [extra]
+        return any("only-post" in cls for cls in all_cls) and not any("only-pre" in cls for cls in all_cls)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag_l = tag.lower()
+        cls_tokens: set[str] = set()
+        href: str | None = None
+        for k, v in attrs:
+            kl = k.lower()
+            if kl == "class" and v:
+                cls_tokens.update(v.split())
+            elif kl == "href" and v:
+                href = v.strip()
+        classes = frozenset(cls_tokens)
+        if tag_l == "a" and href and re.match(r"^https?://", href, re.I) and not self._in_only_post(classes):
+            self.external_links.append(href)
+        if tag_l not in build_launch.VOID_TAGS:
+            self._stack.append((tag_l, classes))
+
+    def handle_endtag(self, tag: str) -> None:
+        tag_l = tag.lower()
+        for i in range(len(self._stack) - 1, -1, -1):
+            if self._stack[i][0] == tag_l:
+                del self._stack[i:]
+                break
+
+
+def check_answers_pages(root: pathlib.Path = ROOT) -> list[str]:
+    """Verify the /answers/ question pages exist for every served language and satisfy content/link rules."""
+    bad: list[str] = []
+    en = site_i18n.strings("en", root)
+    missing_en = [k for k in site_i18n.ANSWERS_KEYS if k not in en or not en[k].strip()]
+    if missing_en:
+        bad.append(f"site_en.arb: missing answers keys {missing_en}")
+        return bad
+    unlisted = sorted(k for k in en if k.startswith("answers") and k not in site_i18n.ANSWERS_KEYS)
+    if unlisted:
+        bad.append(f"site_i18n.ANSWERS_KEYS: missing answers* keys from site_en.arb: {unlisted}")
+
+    for lang in ["en", *site_i18n.served(root)]:
+        try:
+            s = en if lang == "en" else site_i18n.strings(lang, root)
+        except SystemExit as e:
+            bad.append(str(e))
+            continue
+        if lang != "en" and not site_i18n.has_answers(s):
+            # Fail closed: an English page under /<lang>/ with hreflang=<lang> must never ship. The answers
+            # strings come translated from the game's site pipeline (--pull) before this branch can deploy.
+            missing = [k for k in site_i18n.ANSWERS_KEYS if not (s.get(k) or "").strip()]
+            bad.append(f"{lang}: answers pages not translated yet ({len(missing)} keys missing); pull them from the game first")
+        expected_disclosure = (s.get("answersDisclosure") or en["answersDisclosure"]).strip()
+        for page_name, _tpl, _path in ANSWERS_PAGES:
+            rel = page_path(lang, page_name)
+            p = root / rel
+            if not p.is_file():
+                bad.append(f"{rel} is missing; run scripts/build_i18n.py")
+                continue
+            text = p.read_text(encoding="utf-8")
+            h1 = re.search(r"<h1\b[^>]*>(.*?)</h1>", text, re.S)
+            if not h1 or not html.unescape(re.sub(r"<[^>]+>", "", h1.group(1))).strip():
+                bad.append(f"{rel}: missing non-empty <h1>")
+            plain = html.unescape(re.sub(r"<[^>]+>", " ", text))
+            if expected_disclosure not in " ".join(plain.split()):
+                bad.append(f"{rel}: missing disclosure line {expected_disclosure!r}")
+            for hit in build_launch.pre_state_store_links(text):
+                bad.append(f"{rel}: store link outside .only-post: {hit}")
+            parser = _AnswersExternalLinkParser()
+            parser.feed(text)
+            parser.close()
+            for href in parser.external_links:
+                if href.startswith(SITE):
+                    continue
+                if href not in VERIFIED_EXTERNAL_URLS:
+                    bad.append(f"{rel}: external link not in verified-facts URLs: {href}")
+    return bad
+
+
 def gates(root: pathlib.Path = ROOT) -> list[str]:
     bad = []
     en = site_i18n.strings("en", root)
@@ -355,6 +468,7 @@ def gates(root: pathlib.Path = ROOT) -> list[str]:
     if missing_en_htp:
         bad.append(f"site_en.arb: missing how-to-play keys {missing_en_htp}")
     bad.extend(check_home_example_board(root))
+    bad.extend(check_answers_pages(root))
     for fname in HOW_TO_PLAY_FILES:
         if not (root / HOW_TO_PLAY_DIR / "en" / fname).is_file():
             bad.append(f"{HOW_TO_PLAY_DIR}/en/{fname} is missing")

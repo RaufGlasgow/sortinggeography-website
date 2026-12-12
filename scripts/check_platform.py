@@ -88,16 +88,27 @@ def blocks_text(text: str) -> list[str]:
 # path, and only while the page says why in so many words; the other rules
 # (device names, Apple first, Apple alone) still apply to it.
 ANDROID_ONLY = {"testers/index.html": "This test runs on Google Play, so it is for Android only."}
+# The fixed search-question title on the Worldle comparison answers page quotes
+# how people ask for both platforms ("for iPhone and Android"). Only this exact
+# question phrase is exempt, and only on /answers/ pages and llms.txt; every
+# other block on those pages still follows the full platform-neutral rules.
+ANSWERS_QUESTION_EXEMPTION = "Is there a daily geography game like Worldle for iPhone and Android?"
 
 
 def problems_in(name: str, content: str, is_html: bool) -> list[str]:
     bad = []
-    why = ANDROID_ONLY.get(name.replace("\\", "/"))
+    norm = name.replace("\\", "/")
+    why = ANDROID_ONLY.get(norm)
     android_alone_ok = bool(why) and why in re.sub(r"\s+", " ", html.unescape(content))
+    allow_answers_question = norm == "llms.txt" or "/answers/" in f"/{norm}"
     for raw in (blocks_html(content) if is_html else blocks_text(content)):
         text = re.sub(r"\s+", " ", html.unescape(raw)).strip()
         if not text:
             continue
+        if allow_answers_question and ANSWERS_QUESTION_EXEMPTION in text:
+            text = re.sub(r"\s+", " ", text.replace(ANSWERS_QUESTION_EXEMPTION, "")).strip()
+            if not text:
+                continue
         short = text[:110]
         if DEVICE.search(text):
             bad.append(f"{name}: says {DEVICE.search(text).group(0)!r} (say phone or tablet): {short}")

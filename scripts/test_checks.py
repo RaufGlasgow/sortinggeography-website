@@ -2066,7 +2066,13 @@ def privacy_copy_right(r):
 SITEMAP_DE = [
     "https://sortinggeography.com/", "https://sortinggeography.com/support/", "https://sortinggeography.com/privacy/",
     "https://sortinggeography.com/terms/", "https://sortinggeography.com/press/", "https://sortinggeography.com/credits.html",
+    "https://sortinggeography.com/answers/daily-geography-game-like-worldle/",
+    "https://sortinggeography.com/answers/game-put-countries-in-order/",
+    "https://sortinggeography.com/answers/offline-geography-quiz-app/",
     "https://sortinggeography.com/de/", "https://sortinggeography.com/de/support/",
+    "https://sortinggeography.com/de/answers/daily-geography-game-like-worldle/",
+    "https://sortinggeography.com/de/answers/game-put-countries-in-order/",
+    "https://sortinggeography.com/de/answers/offline-geography-quiz-app/",
 ]
 
 
@@ -4783,6 +4789,103 @@ def _check_home_example_board() -> None:
 
 
 _check_home_example_board()
+
+
+def _check_answers_pages() -> None:
+    """Verify the 3 /answers/ question pages across all served languages (green + mutations)."""
+    def _run(name: str, expect_red: bool, fn) -> None:
+        bad = fn()
+        red = bool(bad)
+        ok = red == expect_red
+        print(f"{'ok  ' if ok else 'FAIL'} answers  {'red  ' if red else 'green'} {name}" + ("" if ok else f"  <- {bad[:2]}"))
+        if not ok:
+            failures.append(f"answers: {name}: {bad[:2]}")
+
+    def real_site_answers():
+        bad = build_i18n.check_answers_pages(ROOT)
+        if bad:
+            return bad
+        served_langs = ["en", *site_i18n.served(ROOT)]
+        for lang in served_langs:
+            for page_name, _tpl, _path in build_i18n.ANSWERS_PAGES:
+                p = ROOT / build_i18n.page_path(lang, page_name)
+                if not p.is_file():
+                    return [f"missing {p}"]
+        return []
+
+    _run("real site: all 3 /answers/ pages built for every served language and pass checks", False, real_site_answers)
+
+    def deleted_served_page():
+        root = copy_site(copy_countries="skip")
+        try:
+            sample = build_i18n.page_path(site_i18n.served(root)[0], "answers-worldle")
+            (root / sample).unlink()
+            return build_i18n.check_answers_pages(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run("deleting a served language's /answers/ page -> red", True, deleted_served_page)
+
+    def missing_h1():
+        root = copy_site(copy_countries="skip")
+        try:
+            rel = "answers/daily-geography-game-like-worldle/index.html"
+            edit(root, rel, "<h1>Is there a daily geography game like Worldle for iPhone and Android?</h1>", "")
+            return build_i18n.check_answers_pages(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run("removing <h1> from an /answers/ page -> red", True, missing_h1)
+
+    def missing_disclosure():
+        root = copy_site(copy_countries="skip")
+        try:
+            rel = "answers/game-put-countries-in-order/index.html"
+            edit(root, rel, "Updated 2026-12-12. Disclosure: we make Sorting Geography, so this page also says where another option fits better.", "Updated.")
+            return build_i18n.check_answers_pages(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run("removing disclosure line from an /answers/ page -> red", True, missing_disclosure)
+
+    def store_link_outside_post():
+        root = copy_site(copy_countries="skip")
+        try:
+            rel = "answers/offline-geography-quiz-app/index.html"
+            edit(root, rel, "</h1>", '</h1><p><a href="https://apps.apple.com/app/id6841887632">Get it</a></p>')
+            return build_i18n.check_answers_pages(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run("store link outside .only-post on an /answers/ page -> red", True, store_link_outside_post)
+
+    def unverified_external_link():
+        root = copy_site(copy_countries="skip")
+        try:
+            rel = "answers/daily-geography-game-like-worldle/index.html"
+            edit(root, rel, "https://globle-game.com/", "https://unverified.example.com/")
+            return build_i18n.check_answers_pages(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run("external link not in verified-facts URLs -> red", True, unverified_external_link)
+
+    def partial_answers_keys():
+        root = copy_site(strip_langs=True, copy_countries="skip")
+        try:
+            drop = set(site_i18n.ANSWERS_KEYS[1:])
+            en = site_i18n.strings("en", root)
+            partial_arb = {"@@locale": "de", **{k: f"DE· {v}" for k, v in en.items() if k not in drop}}
+            if build_i18n._complete(json.dumps(partial_arb), set(en)):
+                return []
+            return ["partial answers keys rejected"]
+        finally:
+            shutil.rmtree(root)
+
+    _run("language with partial answers* keys -> rejected (red)", True, partial_answers_keys)
+
+
+_check_answers_pages()
 
 if failures:
     print(f"\n{len(failures)} mutation case(s) wrong:")

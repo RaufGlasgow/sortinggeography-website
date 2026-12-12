@@ -30,6 +30,9 @@ ENGLISH_ORDER = (
     "terms/index.html",
     "press/index.html",
     "credits.html",
+    "answers/daily-geography-game-like-worldle/index.html",
+    "answers/game-put-countries-in-order/index.html",
+    "answers/offline-geography-quiz-app/index.html",
 )
 ENGLISH_PRIVACY_COPY = re.compile(r"^[a-z]{2,3}(?:-[a-z0-9]{2,4})?/privacy/index\.html$")
 NOINDEX_META = re.compile(

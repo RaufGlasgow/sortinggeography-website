@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="{{@lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{answersOrderTitle}}</title>
+<meta name="description" content="{{answersOrderMeta}}">
+<!-- seo:head --><!-- /seo:head -->
+<link rel="stylesheet" href="{{@root}}style.css">{{@alternates}}
+</head>
+<body>
+<header class="bar">
+  <a class="wordmark" href="{{@langroot}}">Sorting&nbsp;Geography</a>
+  <nav><a href="{{@langroot}}support/">{{navSupport}}</a> <a href="{{@langroot}}privacy/">{{navPrivacy}}</a> <a href="{{@root}}credits.html">{{navDataSources}}</a></nav>
+</header>
+
+<main class="prose"{{@answersLangAttr}}>
+  <h1>{{answersOrderTitle}}</h1>
+  <p class="lede">{{answersOrderAnswer}}</p>
+  <p class="muted">{{answersDisclosure}}</p>
+
+  <div class="card a-play answers-cta">
+    <!-- launch:sheet-play --><!-- /launch:sheet-play -->
+  </div>
+
+  <h2>{{answersHowItPlaysTitle}}</h2>
+  <!-- feature:answers-facts --><!-- /feature:answers-facts -->
+  <p>{{answersOrderHowExtra}}</p>
+  <p>{{answersHowItPlaysAccess}}</p>
+
+  <h2>{{answersOtherOptionsTitle}}</h2>
+  <div class="table-wrap">
+    <table class="sources compare">
+      <thead>
+        <tr>
+          <th>{{answersColGame}}</th>
+          <th>{{answersColWhatItDoes}}</th>
+          <th>{{answersColWhereAndAccess}}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><a href="https://games.oec.world/en/tradle" rel="noopener">Tradle</a></td>
+          <td>{{answersGameTradleWhat}}</td>
+          <td>{{answersGameTradleAccess}}</td>
+        </tr>
+        <tr>
+          <td><a href="https://www.geogridgame.com/" rel="noopener">GeoGrid</a></td>
+          <td>{{answersGameGeoGridWhat}}</td>
+          <td>{{answersGameGeoGridAccess}}</td>
+        </tr>
+        <tr>
+          <td><a href="https://www.seterra.com/" rel="noopener">Seterra</a></td>
+          <td>{{answersGameSeterraWhat}}</td>
+          <td>{{answersGameSeterraAccess}}</td>
+        </tr>
+        <tr>
+          <td><a href="https://worldle.teuteuf.fr/" rel="noopener">Worldle</a></td>
+          <td>{{answersGameWorldleWhat}}</td>
+          <td>{{answersGameWorldleAccess}}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>{{answersWhenToChooseTitle}}</h3>
+  <ul>
+    <li>{{answersOrderChooseTradle}}</li>
+    <li>{{answersOrderChooseGeoGrid}}</li>
+    <li>{{answersOrderChooseSeterra}}</li>
+    <li>{{answersOrderChooseWorldle}}</li>
+  </ul>
+  <p class="muted">{{answersOtherGamesNote}}</p>
+
+  <h2>{{answersRelatedTitle}}</h2>
+  <ul>
+    <li><a href="{{@langroot}}">{{answersLinkHome}}</a></li>
+    <li><a href="{{@langroot}}support/">{{answersLinkSupport}}</a></li>
+    <li><a href="{{@root}}credits.html">{{answersLinkDataSources}}</a></li>
+    <li><a href="{{@langroot}}answers/daily-geography-game-like-worldle/">{{answersWorldleTitle}}</a></li>
+    <li><a href="{{@langroot}}answers/offline-geography-quiz-app/">{{answersOfflineTitle}}</a></li>
+  </ul>
+</main>
+
+<footer class="bar foot">
+  <span>Sorting Geography</span>
+  <nav><a href="{{@langroot}}support/">{{navSupport}}</a> <a href="{{@langroot}}privacy/">{{navPrivacy}}</a> <a href="{{@root}}terms/">{{navTerms}}</a> <a href="{{@root}}press/">{{navPress}}</a> <a href="{{@root}}credits.html">{{navDataSources}}</a></nav>
+</footer>
+</body>
+</html>

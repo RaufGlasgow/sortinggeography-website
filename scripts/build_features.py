@@ -524,8 +524,26 @@ def home_example(f):
             f'          <p class="a-board-note">{note}</p>')
 
 
+def answers_facts(f):
+    x = f["facts"]
+    s = _s(f)
+    en = site_i18n.strings("en", f.get("root", ROOT))
+    tpl = s.get("answersHowItPlaysFacts") or en["answersHowItPlaysFacts"]
+    rp = f.get("rp", "")
+    tpl = tpl.replace('href="credits.html"', f'href="{rp}credits.html"')
+    text = site_i18n.fill(
+        _w(tpl),
+        axes=str(x["axes"]),
+        countries=str(x["countries"]),
+        datasetVersion=str(x["dataset_version"]),
+        languages=str(len(x["languages"])),
+    )
+    return f"<p>\n    {text}\n  </p>"
+
+
 FRAGMENTS = {
     "home-example": home_example,
+    "answers-facts": answers_facts,
     "privacy-ads-age": privacy_ads_age,
     "privacy-reminders": privacy_reminders,
     "testers-why": testers_why,
@@ -587,7 +605,8 @@ def render(text: str, flags: dict, where: str) -> str:
             raise SystemExit(f"{where}: unknown feature region '{name}'")
         return m.group(1) + FRAGMENTS[name](page_flags) + m.group(4)
     lang = site_i18n.page_lang(text)       # 18.4: each page's regions in its own language
-    page_flags = {**flags, "lang": lang, "s": site_i18n.strings(lang, flags.get("root", ROOT))}
+    rp = "../" * (len(pathlib.PurePosixPath(where.replace("\\", "/")).parts) - 1)
+    page_flags = {**flags, "lang": lang, "rp": rp, "s": site_i18n.strings(lang, flags.get("root", ROOT))}
     return REGION.sub(sub, text)
 
 

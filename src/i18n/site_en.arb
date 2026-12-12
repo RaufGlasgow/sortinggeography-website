@@ -531,5 +531,225 @@
   "exampleLabel": "Example from the game",
   "@exampleLabel": {
     "description": "Visible label above the static example board on the home page, making clear it is an example picture rather than a playable control."
+  },
+  "answersDisclosure": "Updated 2026-12-12. Disclosure: we make Sorting Geography, so this page also says where another option fits better.",
+  "@answersDisclosure": {
+    "description": "Disclosure line shown near the top of every /answers/ question page. Keep the date 2026-12-12."
+  },
+  "answersHowItPlaysTitle": "How Sorting Geography plays",
+  "@answersHowItPlaysTitle": {
+    "description": "Section heading on /answers/ pages explaining how Sorting Geography works."
+  },
+  "answersHowItPlaysFacts": "Each round gives you five countries and one real measured fact across {axes} questions and {countries} countries (dataset {datasetVersion}), in {languages} languages. You drag them into order and see the real numbers on the same board. Every figure comes from one named primary source on the <a href=\"credits.html\">data sources</a> page.",
+  "@answersHowItPlaysFacts": {
+    "description": "Generated facts paragraph on /answers/ pages. Keep {axes}, {countries}, {datasetVersion}, {languages} and the <a href=\"credits.html\">...</a> link."
+  },
+  "answersHowItPlaysAccess": "It is free to play on Android and iOS phones and tablets, works offline, and needs no account. The Daily never shows ads. Endless play can show ads.",
+  "@answersHowItPlaysAccess": {
+    "description": "Access and ads summary on /answers/ pages. Android before iOS; no purchase or streak claims."
+  },
+  "answersOtherOptionsTitle": "Other options worth knowing",
+  "@answersOtherOptionsTitle": {
+    "description": "Section heading above the comparison table of other geography games on /answers/ pages."
+  },
+  "answersColGame": "Game",
+  "@answersColGame": {
+    "description": "First column header in the /answers/ comparison table."
+  },
+  "answersColWhatItDoes": "What it does",
+  "@answersColWhatItDoes": {
+    "description": "Second column header in the /answers/ comparison table."
+  },
+  "answersColWhereAndAccess": "Where and access",
+  "@answersColWhereAndAccess": {
+    "description": "Third column header in the /answers/ comparison table."
+  },
+  "answersWhenToChooseTitle": "Which one to pick",
+  "@answersWhenToChooseTitle": {
+    "description": "Subheading above the 'Choose X if ...' list on /answers/ pages."
+  },
+  "answersOtherGamesNote": "Details for other games are from their own pages as read on 2026-12-12; check them for current terms.",
+  "@answersOtherGamesNote": {
+    "description": "Freshness disclaimer below the comparison table on /answers/ pages. Keep the date 2026-12-12."
+  },
+  "answersRelatedTitle": "More from Sorting Geography",
+  "@answersRelatedTitle": {
+    "description": "Section heading for links to home, support, data sources, and other /answers/ pages."
+  },
+  "answersLinkHome": "Sorting Geography home",
+  "@answersLinkHome": {
+    "description": "Link text to the home page in the related links section on /answers/ pages."
+  },
+  "answersLinkSupport": "Support and common questions",
+  "@answersLinkSupport": {
+    "description": "Link text to the support page in the related links section on /answers/ pages."
+  },
+  "answersLinkDataSources": "Data sources for every number",
+  "@answersLinkDataSources": {
+    "description": "Link text to the data sources page in the related links section on /answers/ pages."
+  },
+  "answersGameWorldleWhat": "Daily geography game where you guess the country from its shape, with arrows and numbers giving direction and distance clues.",
+  "@answersGameWorldleWhat": {
+    "description": "Factual summary of Worldle in the /answers/ comparison table."
+  },
+  "answersGameWorldleAccess": "Web browser (daily game is free; puzzle archive and premium features are paid); Android and iOS apps linked from its FAQ. Made by Teuteuf Games.",
+  "@answersGameWorldleAccess": {
+    "description": "Factual platform and access summary of Worldle in the /answers/ comparison table. Android before iOS."
+  },
+  "answersGameGlobleWhat": "Figure out the mystery country in as few guesses as possible.",
+  "@answersGameGlobleWhat": {
+    "description": "Factual summary of Globle in the /answers/ comparison table."
+  },
+  "answersGameGlobleAccess": "Web browser (apps and pricing not checked).",
+  "@answersGameGlobleAccess": {
+    "description": "Factual platform and access summary of Globle in the /answers/ comparison table."
+  },
+  "answersGameSeterraWhat": "Map quiz game with more than 300 different exercises. Its website now carries GeoGuessr's branding.",
+  "@answersGameSeterraWhat": {
+    "description": "Factual summary of Seterra in the /answers/ comparison table."
+  },
+  "answersGameSeterraAccess": "Web and app; Google Play listing says no ads or in-app purchases and offline play supported (iOS listing not checked).",
+  "@answersGameSeterraAccess": {
+    "description": "Factual platform and access summary of Seterra in the /answers/ comparison table. Google Play before iOS."
+  },
+  "answersGameGeoGuessrWhat": "Location-guessing game: figure out where you are somewhere in the world. Made by GeoGuessr AB in Stockholm, Sweden.",
+  "@answersGameGeoGuessrWhat": {
+    "description": "Factual summary of GeoGuessr in the /answers/ comparison table."
+  },
+  "answersGameGeoGuessrAccess": "Web and app; Google Play listing says free to download with free daily gameplay, and paid access unlocks additional maps, game modes, multiplayer experiences, and competitive features (iOS listing not checked).",
+  "@answersGameGeoGuessrAccess": {
+    "description": "Factual platform and access summary of GeoGuessr in the /answers/ comparison table. Google Play before iOS."
+  },
+  "answersGameTravleWhat": "Daily game where you get between countries in as few guesses as possible.",
+  "@answersGameTravleWhat": {
+    "description": "Factual summary of Travle in the /answers/ comparison table."
+  },
+  "answersGameTravleAccess": "Web browser. Made by Teuteuf Games.",
+  "@answersGameTravleAccess": {
+    "description": "Factual platform and access summary of Travle in the /answers/ comparison table."
+  },
+  "answersGameCountryleWhat": "Daily Wordle-style geography challenge where you find the hidden country every day.",
+  "@answersGameCountryleWhat": {
+    "description": "Factual summary of Countryle in the /answers/ comparison table."
+  },
+  "answersGameCountryleAccess": "Web browser.",
+  "@answersGameCountryleAccess": {
+    "description": "Factual platform and access summary of Countryle in the /answers/ comparison table."
+  },
+  "answersGameTradleWhat": "Game from the OEC where you learn about the exports of countries.",
+  "@answersGameTradleWhat": {
+    "description": "Factual summary of Tradle in the /answers/ comparison table."
+  },
+  "answersGameTradleAccess": "Web browser.",
+  "@answersGameTradleAccess": {
+    "description": "Factual platform and access summary of Tradle in the /answers/ comparison table."
+  },
+  "answersGameGeoGridWhat": "Daily trivia game to test your geography knowledge.",
+  "@answersGameGeoGridWhat": {
+    "description": "Factual summary of GeoGrid in the /answers/ comparison table."
+  },
+  "answersGameGeoGridAccess": "Web browser.",
+  "@answersGameGeoGridAccess": {
+    "description": "Factual platform and access summary of GeoGrid in the /answers/ comparison table."
+  },
+  "answersWorldleTitle": "Is there a daily geography game like Worldle for iPhone and Android?",
+  "@answersWorldleTitle": {
+    "description": "Page title and H1 for /answers/daily-geography-game-like-worldle/."
+  },
+  "answersWorldleMeta": "Compare daily geography games for Android and iOS and the web, including Worldle, Sorting Geography, Travle, Countryle, GeoGrid, and Globle.",
+  "@answersWorldleMeta": {
+    "description": "Search-result meta description for /answers/daily-geography-game-like-worldle/. Android before iOS."
+  },
+  "answersWorldleAnswer": "Yes. Worldle itself is free in a web browser and links Android and iOS apps from its FAQ, and Sorting Geography is a daily geography game for Android and iOS phones and tablets where you put five countries in order by one real measured fact. If you prefer a browser puzzle, Travle, Countryle, GeoGrid, and Globle also offer country-guessing or trivia rounds on the web.",
+  "@answersWorldleAnswer": {
+    "description": "Direct 2-3 sentence answer at the top of /answers/daily-geography-game-like-worldle/. Android before iOS."
+  },
+  "answersWorldleHowExtra": "Once you have played a while, the Daily opens: one new puzzle a day, the same five countries and the same question for every player, which you can share without giving the answer away.",
+  "@answersWorldleHowExtra": {
+    "description": "Extra paragraph on how Sorting Geography's Daily puzzle plays. No streak claims."
+  },
+  "answersWorldleChooseWorldle": "Choose Worldle if you want to guess a country from its shape using direction and distance clues, in a browser or through the Android and iOS apps linked from its FAQ.",
+  "@answersWorldleChooseWorldle": {
+    "description": "When to choose Worldle on /answers/daily-geography-game-like-worldle/. Android before iOS."
+  },
+  "answersWorldleChooseTravle": "Choose Travle if you want a daily browser game about getting between countries in as few guesses as possible.",
+  "@answersWorldleChooseTravle": {
+    "description": "When to choose Travle on /answers/daily-geography-game-like-worldle/."
+  },
+  "answersWorldleChooseCountryle": "Choose Countryle if you want a daily browser challenge focused on finding a hidden country every day.",
+  "@answersWorldleChooseCountryle": {
+    "description": "When to choose Countryle on /answers/daily-geography-game-like-worldle/."
+  },
+  "answersWorldleChooseGeoGrid": "Choose GeoGrid if you want a daily browser trivia game to test your geography knowledge.",
+  "@answersWorldleChooseGeoGrid": {
+    "description": "When to choose GeoGrid on /answers/daily-geography-game-like-worldle/."
+  },
+  "answersWorldleChooseGloble": "Choose Globle if you want a browser game where you figure out the mystery country in as few guesses as possible.",
+  "@answersWorldleChooseGloble": {
+    "description": "When to choose Globle on /answers/daily-geography-game-like-worldle/."
+  },
+  "answersOrderTitle": "Is there a game where you put countries in order by size or population?",
+  "@answersOrderTitle": {
+    "description": "Page title and H1 for /answers/game-put-countries-in-order/."
+  },
+  "answersOrderMeta": "Sorting Geography asks you to rank five countries by one real measured fact on Android and iOS, alongside other geography quiz options.",
+  "@answersOrderMeta": {
+    "description": "Search-result meta description for /answers/game-put-countries-in-order/. Android before iOS."
+  },
+  "answersOrderAnswer": "Yes. Sorting Geography is a geography quiz game for Android and iOS phones and tablets where each round gives you five countries and one real measured fact—such as land area, population, coastline, or highest point—and asks you to drag them into order. Every value comes from a named primary source, and it works offline with no account.",
+  "@answersOrderAnswer": {
+    "description": "Direct 2-3 sentence answer at the top of /answers/game-put-countries-in-order/. Android before iOS."
+  },
+  "answersOrderHowExtra": "You drag the five countries from highest to lowest, confirm your order, and see the real values and your score on the same screen. Players start with well-known countries and unlock more as they play.",
+  "@answersOrderHowExtra": {
+    "description": "Extra paragraph on how Sorting Geography's sorting rounds play."
+  },
+  "answersOrderChooseTradle": "Choose Tradle if you want a browser game from the OEC focused on learning about the exports of countries.",
+  "@answersOrderChooseTradle": {
+    "description": "When to choose Tradle on /answers/game-put-countries-in-order/."
+  },
+  "answersOrderChooseGeoGrid": "Choose GeoGrid if you want a daily browser trivia game rather than ranking five countries by a measured fact.",
+  "@answersOrderChooseGeoGrid": {
+    "description": "When to choose GeoGrid on /answers/game-put-countries-in-order/."
+  },
+  "answersOrderChooseSeterra": "Choose Seterra if you want a map quiz game with more than 300 map exercises.",
+  "@answersOrderChooseSeterra": {
+    "description": "When to choose Seterra on /answers/game-put-countries-in-order/."
+  },
+  "answersOrderChooseWorldle": "Choose Worldle if you want a daily game where you guess a country from its shape with direction and distance clues.",
+  "@answersOrderChooseWorldle": {
+    "description": "When to choose Worldle on /answers/game-put-countries-in-order/."
+  },
+  "answersOfflineTitle": "Is there a geography quiz app that works offline?",
+  "@answersOfflineTitle": {
+    "description": "Page title and H1 for /answers/offline-geography-quiz-app/."
+  },
+  "answersOfflineMeta": "Geography quiz apps that work offline on Android and iOS, including Sorting Geography and Seterra, compared with online options.",
+  "@answersOfflineMeta": {
+    "description": "Search-result meta description for /answers/offline-geography-quiz-app/. Android before iOS."
+  },
+  "answersOfflineAnswer": "Yes. Sorting Geography works offline on Android and iOS phones and tablets because all of its countries, flags, and measured numbers live inside the app, with no account needed. Seterra is another map quiz option whose Google Play listing states that offline play is supported (iOS listing not checked).",
+  "@answersOfflineAnswer": {
+    "description": "Direct 2-3 sentence answer at the top of /answers/offline-geography-quiz-app/. Android and Google Play before iOS."
+  },
+  "answersOfflineHowExtra": "All the country data ships inside the app, so you can play Endless rounds or the Daily without waiting on an internet connection.",
+  "@answersOfflineHowExtra": {
+    "description": "Extra paragraph on offline play in Sorting Geography."
+  },
+  "answersOfflineChooseSeterra": "Choose Seterra if you want a map quiz with more than 300 exercises and offline play (listed on Google Play with no ads or in-app purchases; check its iOS listing separately).",
+  "@answersOfflineChooseSeterra": {
+    "description": "When to choose Seterra on /answers/offline-geography-quiz-app/. Google Play before iOS."
+  },
+  "answersOfflineChooseGeoGuessr": "Choose GeoGuessr if you want to figure out where you are somewhere in the world, with free daily gameplay and paid access for extra maps and multiplayer modes.",
+  "@answersOfflineChooseGeoGuessr": {
+    "description": "When to choose GeoGuessr on /answers/offline-geography-quiz-app/."
+  },
+  "answersOfflineChooseWorldle": "Choose Worldle if you want a daily shape-guessing game in a browser or via the Android and iOS apps linked from its FAQ.",
+  "@answersOfflineChooseWorldle": {
+    "description": "When to choose Worldle on /answers/offline-geography-quiz-app/. Android before iOS."
+  },
+  "answersOfflineChooseGloble": "Choose Globle if you want a browser game where you figure out the mystery country in as few guesses as possible.",
+  "@answersOfflineChooseGloble": {
+    "description": "When to choose Globle on /answers/offline-geography-quiz-app/."
   }
 }

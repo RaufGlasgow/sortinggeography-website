@@ -65,6 +65,8 @@ SAMPLE_PAGES = (
     "testers/index.html",
     "de/support/index.html",
     "de/privacy/index.html",
+    "answers/daily-geography-game-like-worldle/index.html",
+    "de/answers/daily-geography-game-like-worldle/index.html",
     "countries/fr/index.html",
     "countries/fr/all/index.html",
 )

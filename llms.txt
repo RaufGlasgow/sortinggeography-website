@@ -18,3 +18,9 @@ Sorting Geography is a free geography game for phones and tablets on Android and
 - [Press kit](https://sortinggeography.com/press/): Fact sheet, game description, data methodology, app icon, and press contact.
 - [Data sources](https://sortinggeography.com/credits.html): Full attribution and links for all 184 measures (World Bank, United Nations, FAO, Natural Earth, CIA World Factbook archive, and more).
 - [Terms](https://sortinggeography.com/terms/): Plain-language rules for playing Sorting Geography.
+
+## Questions
+
+- [Is there a daily geography game like Worldle for iPhone and Android?](https://sortinggeography.com/answers/daily-geography-game-like-worldle/): Compares Sorting Geography with Worldle, Travle, Countryle, GeoGrid, and Globle.
+- [Is there a game where you put countries in order by size or population?](https://sortinggeography.com/answers/game-put-countries-in-order/): Explains how Sorting Geography ranks five countries by one real measured fact, alongside Tradle, GeoGrid, Seterra, and Worldle.
+- [Is there a geography quiz app that works offline?](https://sortinggeography.com/answers/offline-geography-quiz-app/): Covers offline geography quiz apps including Sorting Geography and Seterra, alongside GeoGuessr, Worldle, and Globle.
