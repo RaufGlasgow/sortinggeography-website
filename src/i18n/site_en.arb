@@ -608,7 +608,7 @@
   "@answersGameSeterraWhat": {
     "description": "Factual summary of Seterra in the /answers/ comparison table."
   },
-  "answersGameSeterraAccess": "Web, and an Android app whose Google Play listing says: no ads or in-app purchases, offline play supported.",
+  "answersGameSeterraAccess": "Web, plus Android and iOS apps whose Google Play and App Store listings both say: no ads or in-app purchases, offline play supported.",
   "@answersGameSeterraAccess": {
     "description": "Factual platform and access summary of Seterra in the /answers/ comparison table. Google Play before iOS."
   },
@@ -616,7 +616,7 @@
   "@answersGameGeoGuessrWhat": {
     "description": "Factual summary of GeoGuessr in the /answers/ comparison table."
   },
-  "answersGameGeoGuessrAccess": "Web, and an Android app whose Google Play listing says it is free to download with free daily gameplay; a subscription unlocks more maps, game modes, multiplayer and competitive features.",
+  "answersGameGeoGuessrAccess": "Web, plus Android and iOS apps that are free to download; the Google Play listing says this includes free daily gameplay, and both store listings say the full game (more maps, game modes, multiplayer and competitive features) is paid.",
   "@answersGameGeoGuessrAccess": {
     "description": "Factual platform and access summary of GeoGuessr in the /answers/ comparison table. Google Play before iOS."
   },
@@ -728,7 +728,7 @@
   "@answersOfflineMeta": {
     "description": "Search-result meta description for /answers/offline-geography-quiz-app/. Android before iOS."
   },
-  "answersOfflineAnswer": "Yes. Sorting Geography works offline on Android and iOS phones and tablets because all of its countries, flags, and measured numbers live inside the app, with no account needed. Seterra is another map quiz option: its Google Play listing says offline play is supported.",
+  "answersOfflineAnswer": "Yes. Sorting Geography works offline on Android and iOS phones and tablets because all of its countries, flags, and measured numbers live inside the app, with no account needed. Seterra is another map quiz option: its Google Play and App Store listings both say offline play is supported.",
   "@answersOfflineAnswer": {
     "description": "Direct 2-3 sentence answer at the top of /answers/offline-geography-quiz-app/. Android and Google Play before iOS."
   },
@@ -736,7 +736,7 @@
   "@answersOfflineHowExtra": {
     "description": "Extra paragraph on offline play in Sorting Geography."
   },
-  "answersOfflineChooseSeterra": "Choose Seterra if you want a map quiz with more than 300 exercises; its Android app is listed on Google Play with no ads or in-app purchases and offline play supported.",
+  "answersOfflineChooseSeterra": "Choose Seterra if you want a map quiz with more than 300 exercises; its Google Play and App Store listings both say its Android and iOS apps have no ads or in-app purchases and support offline play.",
   "@answersOfflineChooseSeterra": {
     "description": "When to choose Seterra on /answers/offline-geography-quiz-app/. Google Play before iOS."
   },

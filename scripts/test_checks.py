@@ -10,6 +10,8 @@ green too (so the guard is not just red at everything).
 """
 from __future__ import annotations
 
+from collections.abc import Collection
+import html
 import pathlib
 import re
 import shutil
@@ -53,11 +55,49 @@ def write_safe(p: pathlib.Path, text: str) -> None:
     p.write_text(text, encoding="utf-8")
 
 
-LANG_FOLDERS = frozenset(site_i18n.folder(lg).rstrip("/") for lg in site_i18n.GAME_LOCALES)
+FOLDER_TO_LANG = {site_i18n.folder(lg).rstrip("/"): lg for lg in site_i18n.GAME_LOCALES}
+LANG_FOLDERS = frozenset(FOLDER_TO_LANG)
 LANG_ARBS = frozenset(site_i18n.arb_name(lg) for lg in site_i18n.GAME_LOCALES)
 
 
-def copy_site(copy_assets: bool = False, copy_countries: str = "symlink", strip_langs: bool = False) -> pathlib.Path:
+def _copy_countries(src: pathlib.Path, dst: pathlib.Path, mode: str) -> None:
+    """Share a countries/ tree in a site copy: one symlink, or per-file links ("links")."""
+    if mode == "symlink":
+        dst.symlink_to(src)
+        return
+    if mode != "links":
+        raise ValueError(mode)
+    dst.mkdir()
+    for sub in src.iterdir():
+        if not sub.is_dir():
+            continue
+        dst_sub = dst / sub.name
+        dst_sub.mkdir()
+        for child in sub.iterdir():
+            if child.is_dir():
+                dst_child = dst_sub / child.name
+                dst_child.mkdir()
+                for f in child.iterdir():
+                    (dst_child / f.name).symlink_to(f)
+            else:
+                (dst_sub / child.name).symlink_to(child)
+
+
+def copy_site(
+    copy_assets: bool = False,
+    copy_countries: str = "symlink",
+    strip_langs: bool = False,
+    link_langs: Collection[str] | None = None,
+) -> pathlib.Path:
+    if isinstance(link_langs, str):
+        raise TypeError("link_langs must be a collection of language codes, not str")
+    link_set = None if link_langs is None else set(link_langs)
+
+    def _countries_mode(lang: str) -> str:
+        if copy_countries == "links" and link_set is not None and lang not in link_set:
+            return "symlink"
+        return copy_countries
+
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="sg-site-"))
     for item in ROOT.iterdir():
         if item.name in {".git", ".wrangler", "node_modules"}:
@@ -68,34 +108,33 @@ def copy_site(copy_assets: bool = False, copy_countries: str = "symlink", strip_
             (tmp / item.name).symlink_to(item)
             continue
         if item.name == "countries" and item.is_dir():
-            if copy_countries == "skip":
-                continue
-            if copy_countries == "symlink":
-                (tmp / "countries").symlink_to(item)
-                continue
-            if copy_countries == "links":
-                croot = tmp / "countries"
-                croot.mkdir()
-                for sub in item.iterdir():
-                    if not sub.is_dir():
-                        continue
-                    dst_sub = croot / sub.name
-                    dst_sub.mkdir()
-                    for child in sub.iterdir():
-                        if child.is_dir():
-                            dst_child = dst_sub / child.name
-                            dst_child.mkdir()
-                            for f in child.iterdir():
-                                (dst_child / f.name).symlink_to(f)
-                        else:
-                            (dst_sub / child.name).symlink_to(child)
-                continue
+            if copy_countries != "skip":
+                _copy_countries(item, tmp / "countries", _countries_mode("en"))
+            continue
+        if item.name in LANG_FOLDERS and item.is_dir() and (item / "countries").is_dir():
+            # A language folder holds its own 195 country pages (feat/sheets-i18n): copying
+            # them for every test made test_checks.py run over an hour. Same rule as the
+            # English countries/ tree: shared, not copied, unless a test asks for "links"
+            # (and includes this language in link_langs, if given).
+            shutil.copytree(item, tmp / item.name, ignore=lambda d, names: ["countries"] if pathlib.Path(d) == item else [])
+            if copy_countries != "skip":
+                _copy_countries(
+                    item / "countries",
+                    tmp / item.name / "countries",
+                    _countries_mode(FOLDER_TO_LANG[item.name]),
+                )
+            continue
         if item.name == "src" and item.is_dir():
             src_dst = tmp / "src"
             src_dst.mkdir()
             for child in item.iterdir():
-                if child.name == "sheets_manifest.json":
+                if child.name == "sheets_manifest.json" or (
+                        child.name.startswith("sheets_manifest_") and child.suffix == ".json"):
+                    # each language's manifest goes with its countries/ tree: omitted on "skip"
+                    # (or strip_langs for non-en), otherwise symlinked (write_safe breaks symlinks).
                     if copy_countries == "skip":
+                        continue
+                    if strip_langs and child.name != "sheets_manifest.json":
                         continue
                     (src_dst / child.name).symlink_to(child)
                     continue
@@ -251,6 +290,13 @@ platform_case("App Store alone", True, add_para("Download it from the App Store.
 platform_case("Google Play alone", True, add_para("Download it from Google Play."))
 platform_case("Android alone", True, add_para("Made for Android."))
 platform_case("iOS alone", True, add_para("Made for iOS."))
+# Japanese writes platform names right against its own letters (no spaces): the names
+# must still be seen there (ja /answers/ pages, 2026-12-12).
+platform_case("ja: Android and iOS together", False, add_para("Webに加え、Android・iOSアプリがあります。"))
+platform_case("ja: Android alone", True, add_para("Androidアプリがあります。"))
+platform_case("ja: iOS alone", True, add_para("iOSアプリがあります。"))
+platform_case("ja: iOS before Android", True, add_para("iOS・Androidアプリがあります。"))
+platform_case("ja: 'iPhone' in copy", True, add_para("iPhoneとAndroidのアプリ。"))
 platform_case("Apple first: 'iOS and Android'", True, add_para("For iOS and Android."))
 platform_case("Apple first: 'Apple or Google'", True, add_para("Between you and Apple or Google."))
 platform_case("App Store badge alone, alt text only", True, lambda r: edit(
@@ -2414,12 +2460,13 @@ def sheet_guard_case(
     mutate=None,
     must_match: str | None = None,
     copy_assets: bool = False,
+    langs: Collection[str] | None = ("en",),
 ) -> None:
-    root = copy_site(copy_assets=copy_assets, copy_countries="links")
+    root = copy_site(copy_assets=copy_assets, copy_countries="links", link_langs=langs)
     try:
         if mutate:
             mutate(root)
-        problems = build_sheets.check(root)
+        problems = build_sheets.check(root, langs=langs)
         red = bool(problems)
     finally:
         shutil.rmtree(root)
@@ -2503,7 +2550,41 @@ def _mutate_manifest(root: pathlib.Path, fn) -> None:
     write_safe(p, json.dumps(data, indent=2))
 
 
-sheet_guard_case("the 195 country sheets (short + all/) as built", False)
+# The question count on the built US page (185 until tea was parked, then 184): read it, never type it.
+_US_Q = int(re.search(r"on all (\d+) questions", (ROOT / "countries/us/index.html").read_text(encoding="utf-8")).group(1))
+
+
+def _check_langs_filter_guard() -> None:
+    """Prove build_sheets.check(langs=('en',)) skips non-en faults and default check() still catches them."""
+    root = copy_site(copy_countries="links", link_langs=None)
+    try:
+        edit(root, "fr/countries/us/index.html", '<meta name="robots" content="noindex,follow">\n', "")
+        en_problems = build_sheets.check(root, langs=("en",))
+        all_problems = build_sheets.check(root)
+    finally:
+        shutil.rmtree(root)
+    want_match = 'fr/countries/us/index.html: missing <meta name="robots" content="noindex,follow">'
+    en_green = not en_problems
+    all_red = bool(all_problems) and any(want_match in p for p in all_problems)
+    ok = en_green and all_red
+    extra = "" if ok else f"  <- langs=('en',): {en_problems[:3]!r}; default: {all_problems[:3]!r}"
+    print(
+        f"{'ok  ' if ok else 'FAIL'} sheet186 {'green' if en_green else 'red  '}/{'red  ' if all_red else 'green'} "
+        f"langs filter: broken fr page is green under langs=('en',) and red under default check(){extra}"
+    )
+    if not ok:
+        failures.append("sheet186: langs filter guard")
+
+
+sheet_guard_case("the 195 country sheets (short + all/) as built, every language", False, langs=None)
+sheet_guard_case(
+    "broken French country sheet (fr/countries/us/index.html) caught when checking all languages",
+    True,
+    lambda r: edit(r, "fr/countries/us/index.html", '<meta name="robots" content="noindex,follow">\n', ""),
+    must_match='fr/countries/us/index.html: missing <meta name="robots" content="noindex,follow">',
+    langs=None,
+)
+_check_langs_filter_guard()
 sheet_guard_case(
     "assetsignore: .gitignore removed from .assetsignore goes red",
     True,
@@ -2987,14 +3068,14 @@ sheet_guard_case(
     must_match="full page has 124 facts with data != manifest full_fact_count=141",
 )
 sheet_guard_case(
-    "r3-3: play card saying '185 of its 185 questions' instead of 'all 185 questions' goes red",
+    "r3-3: play card saying 'N of its N questions' instead of 'all N questions' goes red",
     True,
     lambda r: edit(
         r, "countries/us/index.html",
-        "The game has figures for the United States on all 185 questions.",
-        "The game has figures for the United States on 185 of its 185 questions.",
+        f"The game has figures for the United States on all {_US_Q} questions.",
+        f"The game has figures for the United States on {_US_Q} of its {_US_Q} questions.",
     ),
-    must_match="awkward 'on 185 of its 185 questions.'",
+    must_match=f"awkward 'on {_US_Q} of its {_US_Q} questions.'",
 )
 sheet_guard_case(
     "r3-4: full page repeating 'Where ... stands out' section goes red",
@@ -4001,7 +4082,9 @@ def sheet_game_fixture_case(
     parked_axes: tuple[str, ...] = (),
 ) -> None:
     """Exercise real build_sheets.build() and check_game() against a minimal fixture game repo."""
-    root = copy_site(copy_assets=True, copy_countries="skip")
+    # The fixture game has English only, so the site copy publishes no translated sheets
+    # (the real site serves 8 languages' sheets, which would ask the fixture for app_<lang>.arb).
+    root = copy_site(copy_assets=True, copy_countries="skip", strip_langs=True)
     facts_p = root / build_sheets.FACTS_FILE
     facts = json.loads(facts_p.read_text(encoding="utf-8"))
     facts["countries"] = len(FIXTURE_COUNTRIES)
@@ -4170,7 +4253,7 @@ sheet_game_fixture_case(
 
 def _check_build_enforces_same_checks_as_check() -> None:
     """Major 3: build() must fail closed on empty source_url (and refuse to write pages) without waiting for --check."""
-    root = copy_site(copy_assets=True, copy_countries="skip")
+    root = copy_site(copy_assets=True, copy_countries="skip", strip_langs=True)  # English-only fixture game
     g = _make_fixture_game_repo(list(FIXTURE_COUNTRIES), pop_policy="allowed", empty_url_iso="US")
     errs: list[str] = []
     try:
@@ -5266,6 +5349,8 @@ def _check_sheets_i18n() -> None:
         fr_arb = json.loads(fr_arb_orig)
         fr_partial = {k: v for k, v in de_sheet_fixture.items() if k != "sheetMapAttribution"}
         fr_arb.update(fr_partial)
+        # The real site_fr.arb now carries every sheet* key (12-12): drop one so fr really is partial.
+        fr_arb.pop("sheetMapAttribution", None)
         fr_arb_p.write_text(json.dumps(fr_arb, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         site_i18n._load.cache_clear()
 
@@ -5293,6 +5378,9 @@ def _check_sheets_i18n() -> None:
         # Restore site_fr.arb before running whole-site build_launch.check() below
         fr_arb_p.write_text(fr_arb_orig, encoding="utf-8")
         site_i18n._load.cache_clear()
+        # The real site_fr.arb is complete, so fr would now count as publishable: list only the built de.
+        ldata["sheets_published"] = ["de"]
+        lf.write_text(json.dumps(ldata, indent=2) + "\n", encoding="utf-8")
 
         # de IS built and held via /de/countries/ in .assetsignore
         ai_lines = set((root / ".assetsignore").read_text(encoding="utf-8").split())
@@ -5302,16 +5390,21 @@ def _check_sheets_i18n() -> None:
         de_il_full = (root / "de/countries/il/all/index.html").read_text(encoding="utf-8")
         en_short_html = (root / "countries/fr/index.html").read_text(encoding="utf-8")
 
-        held_ok = (
-            "/de/countries/" in ai_lines
-            and "/de/" not in ai_lines
-            and "hreflang=" not in de_short_html
-            and "hreflang=" not in de_full_html
-            and "hreflang=" not in en_short_html
-            and (root / "src/sheets_manifest_de.json").is_file()
-            and not build_sheets.check(root)
-            and not build_sheets.check_game(g, ref="main", root=root)
-        )
+        held_parts = {
+            "/de/countries/ in .assetsignore": "/de/countries/" in ai_lines,
+            "/de/ not in .assetsignore": "/de/" not in ai_lines,
+            "no hreflang on de short": "hreflang=" not in de_short_html,
+            "no hreflang on de full": "hreflang=" not in de_full_html,
+            "no hreflang on en short": "hreflang=" not in en_short_html,
+            "de manifest written": (root / "src/sheets_manifest_de.json").is_file(),
+        }
+        held_check = build_sheets.check(root)
+        held_check_game = build_sheets.check_game(g, ref="main", root=root)
+        held_parts["check() clean"] = not held_check
+        held_parts["check_game() clean"] = not held_check_game
+        held_ok = all(held_parts.values())
+        if not held_ok:
+            print("   held-de detail:", [k for k, v in held_parts.items() if not v], held_check[:3], held_check_game[:3])
         _rec(held_ok, "held language ('de') is in .assetsignore (/de/countries/), absent from hreflang, and passes checks")
 
         # Subpath .assetsignore honoured by build_i18n, build_sitemap, build_features

@@ -388,6 +388,16 @@ def run_mutations() -> None:
         try:
             en_short = (tmp / "countries/fr/index.html").read_text(encoding="utf-8")
             en_full = (tmp / "countries/fr/all/index.html").read_text(encoding="utf-8")
+            # The built pages already carry their real hreflang alternates (8 languages served):
+            # strip them so the fixture holds exactly the alternates it adds below, and the
+            # mutation's single removal really breaks reciprocity.
+            _alt = re.compile(r'\n?<link rel="alternate" hreflang="[^"]+" href="[^"]+">')
+            en_short, en_full = _alt.sub("", en_short), _alt.sub("", en_full)
+            # This fixture models one served (de) and one held (ja, short page only) translation,
+            # written below: drop every copied translated fr page first so only those take part.
+            for lang_dir in tmp.iterdir():
+                if lang_dir.is_dir() and (lang_dir / "countries/fr").is_dir():
+                    shutil.rmtree(lang_dir / "countries/fr")
             short_alts = (
                 '\n<link rel="alternate" hreflang="en" href="https://sortinggeography.com/countries/fr/">'
                 '\n<link rel="alternate" hreflang="de" href="https://sortinggeography.com/de/countries/fr/">'

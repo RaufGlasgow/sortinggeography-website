@@ -40,10 +40,14 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 IGNORED_DIRS = {"docs", "src", "scripts", "node_modules", ".git", ".github", ".wrangler"}
 
-DEVICE = re.compile(r"\biP(?:hone|ad)s?\b", re.I)
-APPLE = re.compile(r"\b(?:iOS|iPadOS|App\s+Store|Apple|iCloud)\b")
-GOOGLE = re.compile(r"\b(?:Android|Google\s+Play|Google)\b")
-ANDROID = re.compile(r"\b(?:Android|Google\s+Play)\b")
+# Platform names are Latin words; their edges are judged on ASCII letters and digits
+# only, so Japanese text written right up against them ("Android・iOSアプリ") still
+# counts as naming iOS. Python's \b treats Japanese letters as word letters.
+_L, _R = r"(?<![A-Za-z0-9_])", r"(?![A-Za-z0-9_])"
+DEVICE = re.compile(_L + r"iP(?:hone|ad)s?" + _R, re.I)
+APPLE = re.compile(_L + r"(?:iOS|iPadOS|App\s+Store|Apple|iCloud)" + _R)
+GOOGLE = re.compile(_L + r"(?:Android|Google\s+Play|Google)" + _R)
+ANDROID = re.compile(_L + r"(?:Android|Google\s+Play)" + _R)
 
 BLOCK = re.compile(
     r"</?(?:p|li|div|h[1-6]|td|th|dt|dd|figcaption|blockquote|section|button|header|footer|"

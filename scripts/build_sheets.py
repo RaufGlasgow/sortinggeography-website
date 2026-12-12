@@ -35,6 +35,7 @@ Modes:
 """
 from __future__ import annotations
 
+from collections.abc import Collection
 import csv
 import datetime
 import functools
@@ -4347,8 +4348,9 @@ def _check_lang_offline(
 def check(
     root: pathlib.Path = ROOT,
     out_dir: pathlib.Path | None = None,
+    langs: Collection[str] | None = None,
 ) -> list[str]:
-    """Offline CI check: verifies both short and full sheets for every roster country across English and built translated languages."""
+    """Offline CI check: verifies both short and full sheets for every roster country across English and built translated languages (or only `langs` when given)."""
     bad: list[str] = []
     bad += _check_assetsignore(root)
     bad += _check_sheet_css_overflow(root)
@@ -4389,7 +4391,15 @@ def check(
             if cdir.is_dir() and any(cdir.rglob("*.html")):
                 bad.append(f"{site_i18n.folder(lg)}countries/: country sheets exist for {lg}, which is not built/published")
 
-    for lang in built_langs:
+    if langs is not None:
+        if isinstance(langs, str):
+            raise TypeError("langs must be a collection of language codes, not str")
+        want = set(langs)
+        check_langs = [lg for lg in built_langs if lg in want]
+    else:
+        check_langs = built_langs
+
+    for lang in check_langs:
         bad += _check_lang_offline(lang, root, target_dir, out_dir, deny_list, served_langs)
 
     return bad

@@ -2,23 +2,50 @@
   "_note": "Site ARB keys whose exact text in a language is legitimately identical to English (Story 18.4). Pulled from the game's pipeline/translation/site/allow_identical.json by scripts/build_i18n.py --pull.",
   "de": {
     "navSupport": "Support",
+    "sheetMetaRegion": "Region",
+    "sheetRankBadge": "{rank}",
+    "sheetSectionTransport": "Transport",
+    "sheetTitleShort": "{country} — Sorting Geography",
     "supportPageTitle": "Support — Sorting Geography",
     "supportTitle": "Support"
+  },
+  "pt-PT": {
+    "sheetRankBadge": "{rank}",
+    "sheetTitleShort": "{country} — Sorting Geography"
   },
   "nl": {
     "navPrivacy": "Privacy",
     "privacyPageTitle": "Privacy — Sorting Geography",
+    "sheetRankBadge": "{rank}",
+    "sheetSectionTransport": "Transport",
+    "sheetTitleShort": "{country} — Sorting Geography",
     "supportContactTitle": "Contact"
+  },
+  "es-419": {
+    "sheetRankBadge": "{rank}",
+    "sheetTitleShort": "{country} — Sorting Geography"
   },
   "fr": {
     "countdownMinutes": "minutes",
     "faqTitle": "Questions",
     "navFaq": "FAQ",
+    "sheetRankBadge": "{rank}",
+    "sheetSectionTransport": "Transport",
+    "sheetTitleShort": "{country} — Sorting Geography",
     "supportContactTitle": "Contact"
+  },
+  "ja": {
+    "sheetRankBadge": "{rank}",
+    "sheetTitleShort": "{country} — Sorting Geography"
   },
   "it": {
     "navFaq": "FAQ",
     "navPrivacy": "Privacy",
-    "privacyPageTitle": "Privacy — Sorting Geography"
+    "privacyPageTitle": "Privacy — Sorting Geography",
+    "sheetRankBadge": "{rank}",
+    "sheetTitleShort": "{country} — Sorting Geography"
+  },
+  "ru": {
+    "sheetRankBadge": "{rank}"
   }
 }
