@@ -4869,6 +4869,64 @@ def _check_answers_pages() -> None:
 
     _run("removing disclosure line from an /answers/ page -> red", True, missing_disclosure)
 
+    # 12-12: French puts a narrow no-break space before ':'; the check folded the page's whitespace but not the
+    # expected line's, so a correct French page was reported missing its disclosure. Green is covered by the
+    # real-site case above (fr served); this keeps the French check able to go red.
+    def missing_disclosure_fr():
+        root = copy_site(copy_countries="skip")
+        try:
+            fr = site_i18n.strings("fr", root)["answersDisclosure"]
+            rel = build_i18n.page_path("fr", "answers-worldle")
+            p = root / rel
+            text = p.read_text(encoding="utf-8")
+            line = html.escape(fr, quote=False)
+            assert line in text or fr in text, "French disclosure not found as written"
+            p.write_text(text.replace(line, "").replace(fr, ""), encoding="utf-8")
+            return build_i18n.check_answers_pages(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run("removing the French disclosure line (narrow no-break space) -> red", True, missing_disclosure_fr)
+
+    # 12-12: the search question "...for iPhone and Android?" is exempt from the device-name rule on /answers/
+    # pages in every language (its translation in site_<lang>.arb), never elsewhere and never anything beside it.
+    def platform(root):
+        return check_platform.check(check_platform.targets(root), root)
+
+    de_q = site_i18n.strings("de", ROOT)["answersWorldleTitle"]
+
+    def de_question_on_answers_page():
+        root = copy_site(copy_countries="skip")
+        try:
+            return [b for b in platform(root) if "/answers/" in b]
+        finally:
+            shutil.rmtree(root)
+
+    _run("German search question on a /de/answers/ page -> green", False, de_question_on_answers_page)
+
+    def de_question_on_home_page():
+        root = copy_site(copy_countries="skip")
+        try:
+            edit(root, "de/index.html", "</h1>", f"</h1><p>{de_q}</p>")
+            return platform(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run("German search question on /de/ home page -> red", True, de_question_on_home_page)
+
+    def de_question_plus_ipad():
+        root = copy_site(copy_countries="skip")
+        try:
+            rel = build_i18n.page_path("de", "answers-worldle")
+            text = (root / rel).read_text(encoding="utf-8")
+            assert "</h1>" in text
+            (root / rel).write_text(text.replace("</h1>", " Auch auf dem iPad.</h1>", 1), encoding="utf-8")
+            return platform(root)
+        finally:
+            shutil.rmtree(root)
+
+    _run("iPad beside the exempt German question on /de/answers/ -> red", True, de_question_plus_ipad)
+
     def store_link_outside_post():
         root = copy_site(copy_countries="skip")
         try:
