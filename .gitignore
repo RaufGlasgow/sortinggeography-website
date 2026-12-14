@@ -4,3 +4,4 @@ __pycache__/
 .wrangler/
 .dev.vars
 .env*
+.scratch/

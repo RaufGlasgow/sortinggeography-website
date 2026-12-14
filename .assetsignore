@@ -5,6 +5,7 @@
 .env
 .env.*
 .neon-test.sh
+.scratch
 .wrangler
 node_modules
 src

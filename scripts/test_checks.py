@@ -10,13 +10,17 @@ green too (so the guard is not just red at everything).
 """
 from __future__ import annotations
 
-from collections.abc import Collection
+import argparse
+from collections.abc import Callable, Collection
+import functools
 import html
+import os
 import pathlib
 import re
 import shutil
 import sys
 import tempfile
+import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -46,6 +50,34 @@ DATE = build_launch.date_text(RELEASE)                       # e.g. 10 December 
 DATE_US_TH = f"{_LIS.strftime('%B')} {_LIS.day}th"           # e.g. December 10th
 DATE_ISO = _LIS.strftime("%Y-%m-%d")                         # e.g. 2026-12-10
 failures: list[str] = []
+CASES: list[tuple[str, Callable[[], None]]] = []
+DEFAULT_FAILED_FILE = ROOT / ".scratch/site-tests/last-failed.txt"
+
+
+def _add_case(case_name: str, fn: Callable[[], None]) -> None:
+    CASES.append((case_name, fn))
+
+
+def _named_case(prefix: str):
+    """Defer `*_case(name, ...)` calls into CASES without changing case definitions."""
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrapper(name, *args, **kwargs):
+            _add_case(f"{prefix}: {name}", lambda: fn(name, *args, **kwargs))
+        wrapper._impl = fn
+        return wrapper
+    return deco
+
+
+def _solo_case(case_name: str):
+    """Defer 0-arg case function calls into CASES using the existing function or label."""
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrapper():
+            _add_case(case_name, fn)
+        wrapper._impl = fn
+        return wrapper
+    return deco
 
 
 def write_safe(p: pathlib.Path, text: str) -> None:
@@ -100,7 +132,7 @@ def copy_site(
 
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="sg-site-"))
     for item in ROOT.iterdir():
-        if item.name in {".git", ".wrangler", "node_modules"}:
+        if item.name in {".git", ".wrangler", "node_modules", ".scratch"}:
             continue
         if strip_langs and item.name in LANG_FOLDERS:
             continue
@@ -202,6 +234,7 @@ def drop_sitemap_url(root: pathlib.Path, loc: str) -> None:
     write_safe(p, new)
 
 
+@_named_case("launch")
 def launch_case(name: str, expect_red: bool, mutate=None, now_ms: int = EARLY, stores=None,
                 copy_countries: str | None = None, match: str | None = None) -> None:
     cc = ("skip" if stores is not None else "symlink") if copy_countries is None else copy_countries
@@ -221,6 +254,7 @@ def launch_case(name: str, expect_red: bool, mutate=None, now_ms: int = EARLY, s
         failures.append(f"launch: {name}")
 
 
+@_named_case("platform")
 def platform_case(name: str, expect_red: bool, mutate=None) -> None:
     root = copy_site()
     try:
@@ -313,6 +347,7 @@ platform_case("look-alike: 'Android and iOS' in order", False, add_para("For And
 
 
 # ---- the store-pages guard (18.9) -------------------------------------------
+@_named_case("store")
 def store_case(name: str, expect_red: bool, mutate=None) -> None:
     root = copy_site()
     try:
@@ -372,6 +407,7 @@ launch_case("W8b: route() answers before the serveAsset fall-through", True, lam
 
 
 # F1: the out sentence never names a store that has no link.
+@_named_case("out")
 def out_case(name, stores, must_name):
     gen = build_launch.regions(RELEASE, stores)
     names = "on Android and iOS" in gen["hero-countdown"].split('class="only-post"')[1]
@@ -487,6 +523,7 @@ launch_case(
 )
 
 
+@_solo_case("launch: generator puts a linked store badge in .only-pre -> red")
 def pre_store_generator_case():
     real = build_launch.regions
 
@@ -511,6 +548,7 @@ def pre_store_generator_case():
         failures.append("launch: generator puts a linked store badge in .only-pre -> red")
 
 
+@_solo_case("launch: real index.html badge invariants")
 def real_badges_invariants_case():
     en = (ROOT / "index.html").read_text(encoding="utf-8")
     g_url = "https://play.google.com/store/apps/details?id=com.emptycupmedia.sorting_geography"
@@ -535,6 +573,7 @@ real_badges_invariants_case()
 
 
 # F3: the pages describe main as it is.
+@_named_case("feature")
 def feature_case(name: str, expect_red: bool, mutate=None, flags=None) -> None:
     root = copy_site()
     try:
@@ -581,17 +620,24 @@ def built_text(flags) -> str:
         shutil.rmtree(root)
 
 
-on_text = built_text(ALL_ON)
-for name, cond in [
-    ("F4: IP wording is 'discarded on arrival, never stored' wherever the IP is named",
-     on_text.count("discarded on arrival, never stored") >= 3 and "Never your IP" not in on_text),
-    ("F5: no 'sends nothing anywhere' in any state",
-     "sends nothing anywhere" not in on_text and "sends nothing anywhere" not in built_text(
-         {"analytics": False, "analytics_switch": False, "unlock": False, "age_screen": False, "reminders": False})),
-]:
-    print(f"{'ok  ' if cond else 'FAIL'} wording  {name}")
-    if not cond:
-        failures.append(f"wording: {name}")
+def _wording_case(name: str, check_fn: Callable[[], bool]) -> None:
+    def _run() -> None:
+        cond = check_fn()
+        print(f"{'ok  ' if cond else 'FAIL'} wording  {name}")
+        if not cond:
+            failures.append(f"wording: {name}")
+    _add_case(f"wording: {name}", _run)
+
+
+_wording_case(
+    "F4: IP wording is 'discarded on arrival, never stored' wherever the IP is named",
+    lambda: (lambda t: t.count("discarded on arrival, never stored") >= 3 and "Never your IP" not in t)(built_text(ALL_ON)),
+)
+_wording_case(
+    "F5: no 'sends nothing anywhere' in any state",
+    lambda: "sends nothing anywhere" not in built_text(ALL_ON) and "sends nothing anywhere" not in built_text(
+        {"analytics": False, "analytics_switch": False, "unlock": False, "age_screen": False, "reminders": False}),
+)
 
 
 # F3 --game: features.json against a fake game repo's main.
@@ -637,6 +683,7 @@ def fake_game(unlock: bool, posthog: bool, switch: bool, age: str | bool = False
     return g
 
 
+@_named_case("game")
 def game_case(name, game_state, flags, expect_red):
     g = fake_game(*game_state)
     try:
@@ -667,6 +714,7 @@ game_case("the age screen with a Dart when-guard reads as routed", (False, False
           {**OFF, "age_screen": True}, False)
 
 
+@_named_case("game")
 def half_age_case(name, age):
     g = fake_game(False, False, False, age)
     try:
@@ -720,6 +768,7 @@ store_case("sitemap drops the press page", True, lambda r: drop_sitemap_url(
     r, "https://sortinggeography.com/press/"))
 
 
+@_named_case("todo")
 def todo_case(name, mutate, expect_red, links=True):
     root = copy_site()
     try:
@@ -803,6 +852,7 @@ def matching_game(package: str = build_features.PACKAGE) -> pathlib.Path:
     return g
 
 
+@_named_case("deploy")
 def deploy_case(name, mutate, expect_red, package=build_features.PACKAGE, links=True):
     root, g = copy_site(), matching_game(package)
     try:
@@ -847,6 +897,7 @@ deploy_case("--game with both links set and a placeholder put back in the page",
 deploy_case("--game when the game's applicationId differs", lambda r: None, True, package="com.example.other")
 
 
+@_named_case("facts")
 def facts_case(name, game_over, expect_red):
     g = pathlib.Path(tempfile.mkdtemp(prefix="sg-game-"))
     try:
@@ -915,6 +966,7 @@ facts_case("example country missing from coastline_km: refuse, never skip", drop
 facts_case("example country missing from coastline_per_land_area: refuse, never skip", drop_density_country, True)
 
 
+@_solo_case("example: order and leader from facts.json render on the page")
 def example_order_renders_case():
     """The home-page example list and {leader} render in the exact order from src/facts.json."""
     root = copy_site()
@@ -942,6 +994,7 @@ def example_order_renders_case():
 example_order_renders_case()
 
 
+@_named_case("facts")
 def facts_json_case(name: str, updates: dict, expect_red: bool) -> None:
     root = copy_site()
     try:
@@ -984,6 +1037,7 @@ feature_case("a streak line inside a generated region", True, lambda r: edit(
 
 # 18.9c: '<!--' and '-->' only inside real comments, so the worker's
 # HTMLRewriter strip and test_served.mjs's split agree on every page.
+@_named_case("comment")
 def comment_case(name: str, expect_red: bool, mutate=None) -> None:
     root = copy_site()
     try:
@@ -1022,6 +1076,7 @@ comment_case("an escaped &lt;!-- in text is fine", False, lambda r: edit(
     r, "terms/index.html", H1, H1 + "<p>&lt;!-- shown as text</p>"))
 
 # 18.9c: the wrangler CI tests is the wrangler that deploys.
+@_named_case("pin")
 def pin_case(name: str, expect_red: bool, mutate=None) -> None:
     root = copy_site()
     try:
@@ -1107,6 +1162,7 @@ def sheets(root, langs, isos=("ad", "ae", "fr")):
         lf.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
+@_named_case("sheets")
 def sheet_case(name, dart, expect_red, have=(), have_isos=("ad", "ae", "fr"), extra=None, mutate_site=None):
     files = {} if dart is None else {check_sheet_links.SHEET_URL_DART: dart}
     files.update(extra or {})
@@ -1190,6 +1246,7 @@ sheet_case("a sheet link built in another file", None, True,
            extra={"app/lib/play/elsewhere.dart": "const u = 'https://sortinggeography.com/de/countries/';\n"})
 
 
+@_named_case("sheets")
 def sheet_git_case(name, game_for, ref, expect_red):
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="sg-bad-"))
     root = copy_site()
@@ -1227,6 +1284,7 @@ sheet_git_case("--ref that does not exist (origin/mian)", real_game, "origin/mia
 sheet_git_case("a git repo that is not the game (no roster)", not_the_game, "main", True)
 
 
+@_named_case("sheets")
 def raises_case(name, fn):
     """Each git guard on its own: the two overlap in check(), so each needs its own red."""
     g = sheet_game({})
@@ -1266,6 +1324,7 @@ launch_case("the platforms named without a date", False, lambda r: edit(
     r, "index.html", HERO_P, HERO_P + "\n  <p>For Android and iOS.</p>"))
 
 
+@_named_case("launch")
 def generator_case(name, extra, region, expect_red):
     real = build_launch.regions
     def patched(ms, stores=build_launch.STORES, *a, **kw):
@@ -1298,6 +1357,7 @@ todo_case("a placeholder on a SERVED page still counts while the tester page is 
     r, "terms/index.html", "Empty Cup Media LLC", TODO), True, links=False)
 
 
+@_named_case("served")
 def served_case(name, mutate, expect_red, links=False):
     root = copy_site()
     try:
@@ -1350,6 +1410,7 @@ store_case("tester page added to the sitemap", True, lambda r: edit(
     r, "sitemap.xml", "</urlset>", "  <url><loc>https://sortinggeography.com/testers/</loc></url>\n</urlset>"))
 
 
+@_named_case("testers")
 def testers_json_case(name, value, expect_red):
     root = copy_site()
     try:
@@ -1386,6 +1447,7 @@ testers_json_case("group link with a path after the name", {"group_url": build_f
 testers_json_case("group name with dots, dashes, underscores", {"group_url": build_features.GROUP_PREFIX + "sorting-geo.testers_1"}, False)
 
 
+@_named_case("link")
 def built_link_case(name, url, must_not, expect_red=True):
     """The link as BUILT into the page: escaped even if a future validator slipped."""
     out = build_features._link_or_todo(url, "x")
@@ -1402,21 +1464,32 @@ built_link_case("an angle bracket in a link is escaped when built", "https://g/<
 
 # Ra'uf's pick 2026-11-20 ("Platforms first"), word for word in the When? line.
 RAUF_WHEN = f"The same game for Android and iOS, on phones and tablets. It launches on {DATE}."
-when_text = build_launch.regions(RELEASE, known=True)["when"]
-ok = RAUF_WHEN in when_text and build_launch.regions(RELEASE, known=True)["hero-countdown"].find(
-    f"The same game for Android and iOS. It launches on {DATE}.") != -1
-print(f"{'ok  ' if ok else 'FAIL'} launch   {'green' if ok else 'red  '} Ra'uf's platforms-first wording, word for word")
-if not ok:
-    failures.append("launch: Ra'uf's platforms-first wording")
+
+
+@_solo_case("launch: Ra'uf's platforms-first wording")
+def _rauf_platforms_first_wording_case():
+    when_text = build_launch.regions(RELEASE, known=True)["when"]
+    ok = RAUF_WHEN in when_text and build_launch.regions(RELEASE, known=True)["hero-countdown"].find(
+        f"The same game for Android and iOS. It launches on {DATE}.") != -1
+    print(f"{'ok  ' if ok else 'FAIL'} launch   {'green' if ok else 'red  '} Ra'uf's platforms-first wording, word for word")
+    if not ok:
+        failures.append("launch: Ra'uf's platforms-first wording")
+
 
 # Date not known (Ra'uf 2026-12-10: "coming any day"): no date, no time, no countdown.
-_soon = build_launch.regions(RELEASE, known=False)
-ok = ("Coming any day now." in _soon["hero-countdown"] and "Coming any day now." in _soon["when"]
-      and "data-release" not in _soon["hero-countdown"] and DATE not in _soon["hero-countdown"].split('only-post')[0]
-      and "Coming any day" in _soon["hero-chip"].split('only-post')[0])
-print(f"{'ok  ' if ok else 'FAIL'} launch   {'green' if ok else 'red  '} date not known: 'Coming any day', no date or countdown")
-if not ok:
-    failures.append("launch: date-not-known wording")
+@_solo_case("launch: date-not-known wording")
+def _date_not_known_wording_case():
+    _soon = build_launch.regions(RELEASE, known=False)
+    ok = ("Coming any day now." in _soon["hero-countdown"] and "Coming any day now." in _soon["when"]
+          and "data-release" not in _soon["hero-countdown"] and DATE not in _soon["hero-countdown"].split('only-post')[0]
+          and "Coming any day" in _soon["hero-chip"].split('only-post')[0])
+    print(f"{'ok  ' if ok else 'FAIL'} launch   {'green' if ok else 'red  '} date not known: 'Coming any day', no date or countdown")
+    if not ok:
+        failures.append("launch: date-not-known wording")
+
+
+_rauf_platforms_first_wording_case()
+_date_not_known_wording_case()
 
 
 # ---- 18.4: every game language on the site ---------------------------------------
@@ -1474,6 +1547,7 @@ def i18n_problems(root):
             + broken_links(root))
 
 
+@_named_case("i18n")
 def i18n_case(name, setup, expect_red, inspect=None, strip_langs=True):
     root = copy_site(strip_langs=strip_langs)
     try:
@@ -1569,6 +1643,7 @@ i18n_case("a placeholder renamed in a German string", lambda r: publish(r, chang
     whenPre="DE· {plattformen}, {date}")), True)
 
 
+@_named_case("i18n")
 def i18n_unit(name, fn):
     """Each 18.4 guard on its own: in the full checks a missing ARB refuses first."""
     root = copy_site(strip_langs=True)
@@ -1670,6 +1745,7 @@ def regame(g, **change):
     subprocess.run(["git", "-C", str(g), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "flip"], check=True)
 
 
+@_named_case("hold")
 def hold_case(name, game_kw, steps, expect_red, inspect=None):
     root = copy_site(strip_langs=True)
     g = fake_site_game(root, **game_kw)
@@ -1800,6 +1876,7 @@ hold_case(
 )
 
 
+@_solo_case("hold: app ARB missing in both l10n/ and staging/")
 def staged_app_arb_missing_in_both():
     root = copy_site(strip_langs=True)
     g = fake_site_game(root, de_arb=False, de_switch=None,
@@ -1876,6 +1953,7 @@ hold_case(
 )
 
 
+@_solo_case("hold: .assetsignore held languages are root-anchored")
 def assetsignore_countries_anchor_case():
     """Held language entries in .assetsignore must be root-anchored (/de/, /fr/, ...)
     so Cloudflare .gitignore-style matching does not also drop countries/<same name>/."""
@@ -1891,6 +1969,7 @@ def assetsignore_countries_anchor_case():
         failures.append(f"hold: .assetsignore unanchored collision={colliding} held={held_entries}")
 
 
+@_solo_case("i18n: ru {date} doubled period")
 def ru_date_no_double_period_case():
     """Russian CLDR long date ends with 'г.'; substituting {date} before '.' must not produce 'г..'."""
     filled = site_i18n.fill("Выходит {date}.", date="10 декабря 2026 г.")
@@ -1909,6 +1988,7 @@ def ru_date_no_double_period_case():
         failures.append("i18n: ru {date} doubled period")
 
 
+@_solo_case("i18n: ja post-launch ASCII period")
 def ja_out_now_no_ascii_period_case():
     """Japanese post-launch headline must not append an ASCII '.' after CJK text."""
     gen_one = build_launch.regions(RELEASE, [G, ("apple", "App Store", None)], lang="ja", root=ROOT)
@@ -1931,6 +2011,7 @@ ru_date_no_double_period_case()
 ja_out_now_no_ascii_period_case()
 
 
+@_solo_case("features_switch_staged_cases")
 def features_switch_staged_cases():
     # 1. Staged-only locale: compare_switch_labels reads staging/ and stays green.
     root = copy_site(strip_langs=True)
@@ -2014,6 +2095,7 @@ def features_switch_staged_cases():
 features_switch_staged_cases()
 
 
+@_named_case("hold")
 def bad_game_case(name, game_for, ref):
     root = copy_site(strip_langs=True)
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="sg-bad-"))
@@ -2032,6 +2114,7 @@ bad_game_case("--game at a folder that is not git", lambda tmp, r: tmp, "main")
 bad_game_case("--game at a ref that does not exist", lambda tmp, r: fake_site_game(r), "origin/mian")
 
 
+@_solo_case("hold: naming rule")
 def name_rule():
     """team-lead + pm-release: site_pt_PT.arb, the game's config.site_arb_path rule."""
     want = {"de": "site_de.arb", "pt-PT": "site_pt_PT.arb", "es-419": "site_es_419.arb", "ja": "site_ja.arb"}
@@ -2045,6 +2128,7 @@ name_rule()
 
 
 # ---- 18.3: canonical, Open Graph and structured data on every page -----------------
+@_named_case("seo")
 def seo_case(name, mutate, expect_red, setup=None, strip_langs=False):
     root = copy_site(strip_langs=strip_langs)
     try:
@@ -2084,6 +2168,7 @@ seo_case("hreflang without x-default", lambda r: (publish(r), edit(r, "de/index.
 seo_case("German published: every page's tags current", lambda r: publish(r), False, strip_langs=True)
 
 
+@_solo_case("seo: German home")
 def ld_on_german_home():
     root = copy_site(strip_langs=True)
     try:
@@ -2101,6 +2186,7 @@ ld_on_german_home()
 
 
 # ---- review-share L1 / L2 (website 18.4 at faf73ab) -------------------------------------
+@_named_case("L")
 def l_case(name, setup, expect_red, inspect=None):
     root = copy_site(strip_langs=True)
     try:
@@ -2167,6 +2253,7 @@ l_case("L2: /de/support/ dropped from the sitemap", lambda r: (publish(r), drop_
 
 
 # Story 6.17: what the privacy page says in each state (the drafted sentences, word for word).
+@_named_case("age")
 def age_text_case(name, flags, must, must_not):
     root = copy_site()
     try:
@@ -2215,6 +2302,7 @@ game_case("pages describe the switch without PostHog, main has no switch", (Fals
 game_case("switch without PostHog on both sides", (False, False, True), SWITCH_ONLY, False)
 
 
+@_named_case("switch")
 def analytics_text_case(name, flags, page_rel, must, must_not, regions=None):
     root = copy_site()
     try:
@@ -2308,6 +2396,7 @@ analytics_text_case(
 )
 
 
+@_solo_case("switch: non-English support page refused")
 def non_english_switch_refused():
     root = copy_site(strip_langs=True)
     try:
@@ -2336,6 +2425,7 @@ def non_english_switch_refused():
 non_english_switch_refused()
 
 
+@_solo_case("switch: non-English support page wired")
 def non_english_switch_wired():
     root = copy_site(strip_langs=True)
     g = fake_site_game(root, de_switch="Anonyme Nutzungszahlen teilen")
@@ -2359,6 +2449,7 @@ def non_english_switch_wired():
 non_english_switch_wired()
 
 
+@_solo_case("age: non-English support page refused")
 def non_english_age_analytics_refused():
     root = copy_site(strip_langs=True)
     try:
@@ -2388,6 +2479,7 @@ def non_english_age_analytics_refused():
 non_english_age_analytics_refused()
 
 
+@_solo_case("age: non-English support page wired")
 def non_english_age_analytics_wired():
     root = copy_site(strip_langs=True)
     g = fake_site_game(root)
@@ -2419,6 +2511,7 @@ REMINDERS_EXACT = (
 )
 
 
+@_named_case("game")
 def half_reminders_case(name, reminders):
     g = fake_game(False, False, False, False, reminders)
     try:
@@ -2454,6 +2547,7 @@ half_reminders_case("reminder_service.dart on main but main.dart does not refere
 half_reminders_case("main.dart references ReminderService but no reminder_service.dart: refuse to guess", "main-only")
 
 # ---- 18.6 / 18.6b: country sheets (all 195 roster countries) ----------------
+@_named_case("sheet186")
 def sheet_guard_case(
     name: str,
     expect_red: bool,
@@ -2554,6 +2648,7 @@ def _mutate_manifest(root: pathlib.Path, fn) -> None:
 _US_Q = int(re.search(r"on all (\d+) questions", (ROOT / "countries/us/index.html").read_text(encoding="utf-8")).group(1))
 
 
+@_solo_case("sheet186: langs filter guard")
 def _check_langs_filter_guard() -> None:
     """Prove build_sheets.check(langs=('en',)) skips non-en faults and default check() still catches them."""
     root = copy_site(copy_countries="links", link_langs=None)
@@ -2890,6 +2985,7 @@ def _add_six_extra_short_facts(root: pathlib.Path) -> None:
     write_safe(root / build_sheets.MANIFEST_FILE, json.dumps(manifest, indent=2))
 
 
+@_solo_case("sheet186: missing manifest in --out dir fails closed")
 def _out_dir_missing_manifest_case() -> None:
     root = copy_site()
     try:
@@ -3178,6 +3274,7 @@ sheet_guard_case(
 
 
 # ---- 18.6b: all 195 countries (COUNTRIES_WITH_THE, missing roster, data gaps)
+@_solo_case("sheet186: 18.6b COUNTRIES_WITH_THE list")
 def _check_countries_with_the_list() -> None:
     expected_the: dict[str, str] = {
         "AE": "United Arab Emirates",
@@ -3570,6 +3667,7 @@ def _make_edge_bundle() -> dict:
     }
 
 
+@_solo_case("sheet186: 18.6b build-time data-gap edge cases")
 def _check_build_time_data_gap_edge_cases() -> None:
     """Build-time tests (not on-disk) for empty-section omission, missing capital, and 'None (island)'."""
     bundle = _make_edge_bundle()
@@ -3634,6 +3732,7 @@ def _check_build_time_data_gap_edge_cases() -> None:
 _check_build_time_data_gap_edge_cases()
 
 
+@_solo_case("sheet186: 18.6b antimeridian & microstate map tests")
 def _check_antimeridian_and_microstate_maps() -> None:
     """Build-time tests for FJ/KI antimeridian frames, microstate tol_in=0.0 fallback + r='7' ring, and world map pin."""
     errs: list[str] = []
@@ -3782,6 +3881,7 @@ def _check_antimeridian_and_microstate_maps() -> None:
 _check_antimeridian_and_microstate_maps()
 
 
+@_solo_case("sheet186: r2-major2 map toggle stable height")
 def _check_map_toggle_stable_height() -> None:
     """Major 2: tapping the map must reserve the same height for both views in CSS (no display:none jump)."""
     errs: list[str] = []
@@ -3817,6 +3917,7 @@ def _check_map_toggle_stable_height() -> None:
 _check_map_toggle_stable_height()
 
 
+@_solo_case("sheet186: a1/a2 build-time checks")
 def _check_board_float_noise_and_drc_build() -> None:
     """Build-time tests for A1 (DRC first-sight expansion) and A2 (board float-noise cap + ties)."""
     errs: list[str] = []
@@ -4070,6 +4171,7 @@ def _make_fixture_game_repo(
     return g
 
 
+@_named_case("sheet186")
 def sheet_game_fixture_case(
     name: str,
     game_countries: list[str] | None,
@@ -4251,6 +4353,7 @@ sheet_game_fixture_case(
 )
 
 
+@_solo_case("sheet186: r2-major3 build() empty source_url guard")
 def _check_build_enforces_same_checks_as_check() -> None:
     """Major 3: build() must fail closed on empty source_url (and refuse to write pages) without waiting for --check."""
     root = copy_site(copy_assets=True, copy_countries="skip", strip_langs=True)  # English-only fixture game
@@ -4279,6 +4382,7 @@ _check_build_enforces_same_checks_as_check()
 
 
 # ---- How to play section (2026-11-29) ----------------------------------------
+@_solo_case("_check_how_to_play")
 def _check_how_to_play() -> None:
     import contextlib
     import html
@@ -4525,6 +4629,7 @@ _check_how_to_play()
 
 
 # ---- WGI attribution, credits labels, and Government section (2026-12-02) ----
+@_solo_case("_check_wgi_credits_and_sections")
 def _check_wgi_credits_and_sections() -> None:
     def _run(name: str, expect_red: bool, fn) -> None:
         try:
@@ -4622,6 +4727,7 @@ _check_wgi_credits_and_sections()
 
 
 # ---- Home-page example board label & non-interactive guard (2026-12-02) -----
+@_solo_case("_check_home_example_board")
 def _check_home_example_board() -> None:
     def _run(name: str, expect_red: bool, fn) -> None:
         try:
@@ -4895,6 +5001,7 @@ def _check_home_example_board() -> None:
 _check_home_example_board()
 
 
+@_solo_case("_check_answers_pages")
 def _check_answers_pages() -> None:
     """Verify the 3 /answers/ question pages across all served languages (green + mutations)."""
     def _run(name: str, expect_red: bool, fn) -> None:
@@ -5051,6 +5158,7 @@ _check_answers_pages()
 
 
 # ---- Multi-language country sheets (Job 3: ordinals, CLDR, hold, hreflang, checks) ----
+@_solo_case("_check_sheets_i18n")
 def _check_sheets_i18n() -> None:
     import build_sitemap
 
@@ -5493,9 +5601,144 @@ def _check_sheets_i18n() -> None:
 
 _check_sheets_i18n()
 
-if failures:
-    print(f"\n{len(failures)} mutation case(s) wrong:")
-    for f in failures:
-        print("  " + f)
-    sys.exit(1)
-print("\nok   every break went red, every clean case stayed green")
+def read_failed(failed_file: pathlib.Path) -> list[str]:
+    if not failed_file.is_file():
+        return []
+    seen: list[str] = []
+    seen_set: set[str] = set()
+    for line in failed_file.read_text(encoding="utf-8").splitlines():
+        name = line.strip()
+        if name and name not in seen_set:
+            seen.append(name)
+            seen_set.add(name)
+    return seen
+
+
+def write_failed(failed_file: pathlib.Path, names: list[str]) -> None:
+    if not names:
+        if failed_file.exists():
+            failed_file.unlink()
+        return
+    failed_file.parent.mkdir(parents=True, exist_ok=True)
+    failed_file.write_text("\n".join(names) + "\n", encoding="utf-8")
+
+
+def _default_failed_file() -> pathlib.Path:
+    env_path = os.environ.get("SITE_TESTS_FAILED_FILE")
+    return pathlib.Path(env_path) if env_path else DEFAULT_FAILED_FILE
+
+
+def run_cases(
+    cases: list[tuple[str, Callable[[], None]]] | None = None,
+    *,
+    only: str | None = None,
+    failed_only: bool = False,
+    failed_file: pathlib.Path | None = None,
+) -> int:
+    all_cases = CASES if cases is None else list(cases)
+    rec_path = _default_failed_file() if failed_file is None else failed_file
+    prev_failed = read_failed(rec_path)
+    failures.clear()
+
+    timings: list[tuple[str, float]] = []
+    ran_names: list[str] = []
+    failed_now: list[str] = []
+
+    def _exec(name: str, fn: Callable[[], None]) -> bool:
+        before = len(failures)
+        t0 = time.monotonic()
+        try:
+            fn()
+        except BaseException as exc:
+            if isinstance(exc, KeyboardInterrupt):
+                raise
+            failures.append(f"{name}: {type(exc).__name__}: {exc}")
+        dt = time.monotonic() - t0
+        timings.append((name, dt))
+        ran_names.append(name)
+        is_bad = len(failures) > before
+        if is_bad and name not in failed_now:
+            failed_now.append(name)
+        return not is_bad
+
+    def _order_by_prev(
+        case_list: list[tuple[str, Callable[[], None]]],
+        names: list[str],
+    ) -> list[tuple[str, Callable[[], None]]]:
+        by_name: dict[str, list[tuple[str, Callable[[], None]]]] = {}
+        for item in case_list:
+            by_name.setdefault(item[0], []).append(item)
+        ordered: list[tuple[str, Callable[[], None]]] = []
+        for n in names:
+            ordered.extend(by_name.get(n, ()))
+        return ordered
+
+    stopped_early: str | None = None
+
+    if only is not None or failed_only:
+        if failed_only:
+            if not prev_failed:
+                print("ok   no previously failed cases recorded")
+                return 0
+            selected = _order_by_prev(all_cases, prev_failed)
+            if only is not None:
+                selected = [(n, fn) for n, fn in selected if only in n]
+        else:
+            selected = [(n, fn) for n, fn in all_cases if only in n]
+        if not selected:
+            if only is not None:
+                print(f"FAIL --only {only!r} matched 0 cases")
+            else:
+                print("FAIL --failed matched 0 current cases")
+            return 1
+        for name, fn in selected:
+            _exec(name, fn)
+    else:
+        prev_set = set(prev_failed)
+        rerun_first = _order_by_prev(all_cases, prev_failed)
+        remaining = [(n, fn) for n, fn in all_cases if n not in prev_set]
+        for name, fn in rerun_first:
+            if not _exec(name, fn):
+                stopped_early = name
+                print(f"STOP previously failed case failed again: {name}")
+                break
+        if stopped_early is None:
+            for name, fn in remaining:
+                _exec(name, fn)
+
+    ran_set = set(ran_names)
+    failed_set = set(failed_now)
+    new_recorded = list(dict.fromkeys(
+        failed_now + [n for n in prev_failed if n not in ran_set and n not in failed_set]
+    ))
+    write_failed(rec_path, new_recorded)
+
+    if timings:
+        top = sorted(timings, key=lambda item: item[1], reverse=True)[:10]
+        print("\nSlowest cases (top 10):")
+        for cname, sec in top:
+            print(f"  {sec:6.2f}s  {cname}")
+
+    if failures:
+        print(f"\n{len(failures)} mutation case(s) wrong:")
+        for f in failures:
+            print("  " + f)
+        return 1
+    print("\nok   every break went red, every clean case stayed green")
+    return 0
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description="Run website guard mutation checks.")
+    ap.add_argument("--only", default=None, help="Run only cases whose name contains TEXT (fails if none match).")
+    ap.add_argument("--failed", action="store_true", help="Run only cases that failed in the last run.")
+    return ap.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    return run_cases(only=args.only, failed_only=args.failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
