@@ -328,6 +328,25 @@ class TestChecksRunnerTests(unittest.TestCase):
             self.assertEqual(rc4, 0)
             self.assertEqual(order, ["A", "B", "C"])
 
+    def test_recorded_failures_that_no_longer_exist_are_dropped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            failed_file = pathlib.Path(tmp) / "last-failed.txt"
+            ran: list[str] = []
+            cases = [("case: A", lambda: ran.append("A")), ("case: B", lambda: ran.append("B"))]
+
+            test_checks.write_failed(failed_file, ["case: renamed", "case: B"])
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                rc = test_checks.run_cases(cases, failed_only=True, failed_file=failed_file)
+            self.assertEqual((rc, ran), (0, ["B"]))
+            self.assertIn("no longer exists: case: renamed", out.getvalue())
+            self.assertEqual(test_checks.read_failed(failed_file), [])
+
+            test_checks.write_failed(failed_file, ["case: renamed"])
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = test_checks.run_cases(cases, failed_only=True, failed_file=failed_file)
+            self.assertEqual((rc, ran), (0, ["B"]))
+            self.assertEqual(test_checks.read_failed(failed_file), [])
+
     def test_previously_failed_passes_then_remaining_run_and_prints_ten_slowest(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             failed_file = pathlib.Path(tmp) / "last-failed.txt"

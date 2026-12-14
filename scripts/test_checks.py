@@ -5637,7 +5637,11 @@ def run_cases(
 ) -> int:
     all_cases = CASES if cases is None else list(cases)
     rec_path = _default_failed_file() if failed_file is None else failed_file
-    prev_failed = read_failed(rec_path)
+    known = {n for n, _ in all_cases}
+    recorded = read_failed(rec_path)
+    prev_failed = [n for n in recorded if n in known]
+    for gone in (n for n in recorded if n not in known):
+        print(f"note dropped a recorded failure whose case no longer exists: {gone}")
     failures.clear()
 
     timings: list[tuple[str, float]] = []
@@ -5678,6 +5682,7 @@ def run_cases(
     if only is not None or failed_only:
         if failed_only:
             if not prev_failed:
+                write_failed(rec_path, [])
                 print("ok   no previously failed cases recorded")
                 return 0
             selected = _order_by_prev(all_cases, prev_failed)
@@ -5686,10 +5691,7 @@ def run_cases(
         else:
             selected = [(n, fn) for n, fn in all_cases if only in n]
         if not selected:
-            if only is not None:
-                print(f"FAIL --only {only!r} matched 0 cases")
-            else:
-                print("FAIL --failed matched 0 current cases")
+            print(f"FAIL --only {only!r} matched 0 cases")
             return 1
         for name, fn in selected:
             _exec(name, fn)
