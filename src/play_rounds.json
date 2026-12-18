@@ -1,0 +1,9 @@
+{
+  "_note": "The playable web rounds (/play/<slug>/). Only the question and the countries are chosen here; every value, credit and permission comes from the game's data through scripts/build_play.py --game. Country order here means nothing. `strings` is the webPlay<strings>... group in src/i18n/site_en.arb.",
+  "rounds": [
+    { "slug": "coastline-01", "axis": "coastline_km", "strings": "Coastline", "direction": "longest", "value": "webPlayValueKm", "source": "webPlaySource", "countries": ["AU", "GR", "IT", "JP", "NO"] },
+    { "slug": "highest-point-01", "axis": "highest_point_m", "strings": "HighestPoint", "direction": "highest", "value": "webPlayValueM", "source": "webPlaySource", "countries": ["CH", "GB", "JP", "NP", "US"] },
+    { "slug": "longest-river-01", "axis": "longest_river_km", "strings": "LongestRiver", "direction": "longest", "value": "webPlayValueKm", "source": "webPlaySourceRiver", "countries": ["AR", "DE", "EG", "FR", "US"] },
+    { "slug": "population-01", "axis": "population", "strings": "Population", "direction": "most", "value": null, "source": "webPlaySource", "countries": ["AU", "BR", "DE", "JP", "US"] }
+  ]
+}

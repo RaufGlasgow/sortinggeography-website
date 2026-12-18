@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Longest river round: which country has it?</title>
+<meta name="description" content="Put five countries in order by their longest river, longest at the top. One round of Sorting Geography, played in your browser.">
+<meta name="robots" content="noindex,follow">
+<!-- seo:head -->
+<link rel="canonical" href="https://sortinggeography.com/play/longest-river-01/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Sorting Geography">
+<meta property="og:url" content="https://sortinggeography.com/play/longest-river-01/">
+<meta property="og:title" content="Longest river round: which country has it?">
+<meta property="og:description" content="Put five countries in order by their longest river, longest at the top. One round of Sorting Geography, played in your browser.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://sortinggeography.com/images/og/og-1200x630.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Sorting Geography — Daily Quiz: Rank the Countries, on Android and iOS">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "item": "https://sortinggeography.com/", "name": "Home", "position": 1}, {"@type": "ListItem", "item": "https://sortinggeography.com/play/longest-river-01/", "name": "Longest river round: which country has it?", "position": 2}]}</script>
+<!-- /seo:head -->
+<link rel="stylesheet" href="../play.css">
+</head>
+<body>
+
+<div class="game-screen">
+  <header class="hd">
+    <div class="hd-in">
+      <a class="wm" href="../../"><svg class="wm-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M2.5 12h19M12 2.5c2.6 2.8 3.9 6 3.9 9.5s-1.3 6.7-3.9 9.5c-2.6-2.8-3.9-6-3.9-9.5s1.3-6.7 3.9-9.5z"></path></svg><span>Sorting&nbsp;Geography</span></a>
+      <a class="hd-home" href="../../">Home</a>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="q-head">
+      <h1 class="q-title" id="q-title">Longest river (km)</h1>
+      <p class="q-cue" id="q-cue">Longest at the top. Drag or tap to move.</p>
+    </div>
+
+    <section class="board" aria-labelledby="q-title">
+      <div class="cap cap-top" aria-hidden="true">
+        <svg class="cap-ic" viewBox="0 0 12 12" fill="currentColor"><path d="M6 2L11 10H1Z"></path></svg>
+        <span>Longest</span>
+      </div>
+
+      <ol class="band-list" id="band-list" aria-label="Countries in your order, from longest river to shortest"></ol>
+
+      <div class="cap cap-bottom" aria-hidden="true">
+        <svg class="cap-ic" viewBox="0 0 12 12" fill="currentColor"><path d="M6 10L11 2H1Z"></path></svg>
+        <span>Shortest</span>
+      </div>
+    </section>
+
+    <div class="play-actions" id="play-actions">
+      <button type="button" class="btn btn-full" id="check-btn">Check my order</button>
+      <p class="source-line">Full river length. Source: CIA World Factbook</p>
+    </div>
+
+    <section class="result-panel" id="result-panel" aria-labelledby="score-heading" hidden>
+      <div class="score-row">
+        <div class="score-block" id="score-heading" tabindex="-1">
+          <span class="score-pct" id="score-pct"></span>
+          <span class="score-derivation" id="score-derivation"></span>
+        </div>
+        <button type="button" class="btn-share" id="share-btn">
+          <svg class="btn-share-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg>
+          <span id="share-label">Share my score</span>
+        </button>
+      </div>
+      <p class="score-meta" id="score-meta">Full river length. Source: CIA World Factbook</p>
+
+      <div class="cta-block">
+        <p class="cta-title">Play more rounds in the app</p>
+        <!-- launch:play-stores --><div class="store-row only-pre"><a class="store-btn" href="../../" rel="noopener"><svg class="store-ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.5 3.6c-.3.3-.5.8-.5 1.4v14c0 .6.2 1.1.5 1.4l.1.1 8-8v-.2l-8-8-.1.3zm10.7 10.7l-2.6-2.6v-.2l2.6-2.6.1.1 3.1 1.8c.9.5.9 1.3 0 1.8l-3.1 1.8-.1-.1zm-1.1 1.1L11.4 12.7 5.2 18.9c.3.3.9.3 1.5 0l7.4-3.5zm0-6.8L6.7 5.1c-.6-.3-1.2-.3-1.5 0l6.2 6.2 2.7-2.7z"></path></svg><span>Google Play</span></a><a class="store-btn" href="../../" rel="noopener"><svg class="store-ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.5 12.6c0-2.1 1.7-3.1 1.8-3.2-1-1.4-2.5-1.6-3.1-1.7-1.3-.1-2.6.8-3.2.8-.7 0-1.7-.8-2.8-.7-1.4 0-2.8.8-3.5 2.1-1.5 2.6-.4 6.4 1.1 8.5.7 1 1.6 2.2 2.7 2.1 1.1 0 1.5-.7 2.8-.7s1.7.7 2.8.7c1.2 0 1.9-1 2.6-2.1.8-1.2 1.2-2.4 1.2-2.4-.1 0-2.4-.9-2.4-3.4zM14.3 6.2c.6-.7 1-1.7.9-2.7-.9 0-1.9.6-2.5 1.3-.5.6-1 1.6-.9 2.6 1 .1 2-.5 2.5-1.2z"></path></svg><span>App Store</span></a></div><div class="store-row only-post"><a class="store-btn" href="https://play.google.com/store/apps/details?id=com.emptycupmedia.sorting_geography" rel="noopener"><svg class="store-ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.5 3.6c-.3.3-.5.8-.5 1.4v14c0 .6.2 1.1.5 1.4l.1.1 8-8v-.2l-8-8-.1.3zm10.7 10.7l-2.6-2.6v-.2l2.6-2.6.1.1 3.1 1.8c.9.5.9 1.3 0 1.8l-3.1 1.8-.1-.1zm-1.1 1.1L11.4 12.7 5.2 18.9c.3.3.9.3 1.5 0l7.4-3.5zm0-6.8L6.7 5.1c-.6-.3-1.2-.3-1.5 0l6.2 6.2 2.7-2.7z"></path></svg><span>Google Play</span></a><a class="store-btn" href="https://apps.apple.com/app/id6841887632" rel="noopener"><svg class="store-ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.5 12.6c0-2.1 1.7-3.1 1.8-3.2-1-1.4-2.5-1.6-3.1-1.7-1.3-.1-2.6.8-3.2.8-.7 0-1.7-.8-2.8-.7-1.4 0-2.8.8-3.5 2.1-1.5 2.6-.4 6.4 1.1 8.5.7 1 1.6 2.2 2.7 2.1 1.1 0 1.5-.7 2.8-.7s1.7.7 2.8.7c1.2 0 1.9-1 2.6-2.1.8-1.2 1.2-2.4 1.2-2.4-.1 0-2.4-.9-2.4-3.4zM14.3 6.2c.6-.7 1-1.7.9-2.7-.9 0-1.9.6-2.5 1.3-.5.6-1 1.6-.9 2.6 1 .1 2-.5 2.5-1.2z"></path></svg><span>App Store</span></a></div><!-- /launch:play-stores -->
+      </div>
+    </section>
+
+    <div class="sr-only" id="sr-live" role="status" aria-live="polite" aria-atomic="true"></div>
+  </main>
+</div>
+
+<footer class="ft">
+  <div class="ft-in">
+    <a class="wm" href="../../"><svg class="wm-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M2.5 12h19M12 2.5c2.6 2.8 3.9 6 3.9 9.5s-1.3 6.7-3.9 9.5c-2.6-2.8-3.9-6-3.9-9.5s1.3-6.7 3.9-9.5z"></path></svg><span>Sorting&nbsp;Geography</span></a>
+    <nav class="ft-links" aria-label="Site links">
+      <a href="../../#faq">FAQ</a>
+      <a href="../../credits.html">Data sources</a>
+      <a href="../../press/">Press</a>
+      <a href="../../support/">Support</a>
+      <a href="../../privacy/">Privacy</a>
+      <a href="../../terms/">Terms</a>
+    </nav>
+    <p class="ft-fam">Part of the Sorting family, with Sorting History.</p>
+  </div>
+</footer>
+
+<script type="application/json" id="round">{"url": "https://sortinggeography.com/play/longest-river-01/", "shareQuestion": "Longest river (km) — longest at the top", "countries": [{"id": "EG", "name": "Egypt", "label": "6,650 km", "flag": "../../images/flags/eg.svg"}, {"id": "AR", "name": "Argentina", "label": "4,880 km", "flag": "../../images/flags/ar.svg"}, {"id": "US", "name": "United States", "label": "3,768 km", "flag": "../../images/flags/us.svg"}, {"id": "DE", "name": "Germany", "label": "2,888 km", "flag": "../../images/flags/de.svg"}, {"id": "FR", "name": "France", "label": "1,233 km", "flag": "../../images/flags/fr.svg"}], "strings": {"cueSelected": "{name} selected. Tap where it goes, or tap again to cancel.", "scoreLine": "{correct} of {total} in the right place", "shareButton": "Share my score", "shareCopied": "Copied", "shareScore": "Score {percent}% ({correct} of {total} in the right place)", "placedNote": "you put #{position}", "srScore": "Your score is {percent}%: {correct} of {total} in the right place.", "srCopied": "Score copied to clipboard.", "srMoved": "{name} moved to position {position} of {total}.", "srSelected": "{name} selected at position {position}. Tap where it goes, or use arrow keys.", "srCancelled": "Move cancelled.", "rowIdle": "Position {position} of {total}: {name}. Drag or activate to move.", "rowSelected": "Position {position} of {total}: {name}, selected. Use arrow keys or activate another row to move, Escape to cancel.", "rowTarget": "Position {position} of {total}: {name}. Activate to move {selected} here.", "rowRight": "Position {position} of {total}: {name}, {value}. In the right place.", "rowWrong": "Position {position} of {total}: {name}, {value}. Not in the right place; you placed it at position {placed}.", "cue": "Longest at the top. Drag or tap to move.", "cueRevealed": "Longest at the top. Real river lengths shown."}}</script>
+<script type="module" src="../play.js"></script>
+</body>
+</html>

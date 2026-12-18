@@ -1043,5 +1043,233 @@
   "sheetNoteFemaleShareBelow40": "A large, mostly male expatriate and migrant workforce pushes the female share of the total resident population below 40%.",
   "@sheetNoteFemaleShareBelow40": {
     "description": "Data-consistency note body on country sheets (rule female_share_outside_40_60) explaining why the female share of resident population is below 40%."
+  },
+  "webPlayHome": "Home",
+  "@webPlayHome": {
+    "description": "Playable web round (/play/<slug>/): link in the header to the home page."
+  },
+  "webPlayCueLongest": "Longest at the top. Drag or tap to move.",
+  "@webPlayCueLongest": {
+    "description": "Playable web round (/play/<slug>/): line under the question; the country with the longest one goes at the top."
+  },
+  "webPlayCueHighest": "Highest at the top. Drag or tap to move.",
+  "@webPlayCueHighest": {
+    "description": "Playable web round (/play/<slug>/): line under the question; the country with the highest one goes at the top."
+  },
+  "webPlayCueMost": "Most people at the top. Drag or tap to move.",
+  "@webPlayCueMost": {
+    "description": "Playable web round (/play/<slug>/): line under the question; the country with the most people goes at the top."
+  },
+  "webPlayTopLongest": "Longest",
+  "@webPlayTopLongest": {
+    "description": "Playable web round (/play/<slug>/): label above the board (coastline, river)."
+  },
+  "webPlayBottomShortest": "Shortest",
+  "@webPlayBottomShortest": {
+    "description": "Playable web round (/play/<slug>/): label below the board (coastline, river)."
+  },
+  "webPlayTopHighest": "Highest",
+  "@webPlayTopHighest": {
+    "description": "Playable web round (/play/<slug>/): label above the board (highest point)."
+  },
+  "webPlayBottomLowest": "Lowest",
+  "@webPlayBottomLowest": {
+    "description": "Playable web round (/play/<slug>/): label below the board (highest point)."
+  },
+  "webPlayTopMost": "Most",
+  "@webPlayTopMost": {
+    "description": "Playable web round (/play/<slug>/): label above the board (population)."
+  },
+  "webPlayBottomFewest": "Fewest",
+  "@webPlayBottomFewest": {
+    "description": "Playable web round (/play/<slug>/): label below the board (population)."
+  },
+  "webPlayCueSelected": "{name} selected. Tap where it goes, or tap again to cancel.",
+  "@webPlayCueSelected": {
+    "description": "Playable web round (/play/<slug>/): shown while a country is picked up; {name} is the country."
+  },
+  "webPlayCheckButton": "Check my order",
+  "@webPlayCheckButton": {
+    "description": "Playable web round (/play/<slug>/): the one main button."
+  },
+  "webPlaySource": "Source: {source}",
+  "@webPlaySource": {
+    "description": "Playable web round (/play/<slug>/): credit line; {source} is the source's own name, not translated."
+  },
+  "webPlaySourceRiver": "Full river length. Source: {source}",
+  "@webPlaySourceRiver": {
+    "description": "Playable web round (/play/<slug>/): credit line of the river round: a river counts at its whole length, also the part in other countries. Keep it short, it must fit one phone line."
+  },
+  "webPlayScoreLine": "{correct} of {total} in the right place",
+  "@webPlayScoreLine": {
+    "description": "Playable web round (/play/<slug>/): beside the score in percent."
+  },
+  "webPlayShareButton": "Share my score",
+  "@webPlayShareButton": {
+    "description": "Playable web round (/play/<slug>/): button on the result."
+  },
+  "webPlayShareCopied": "Copied",
+  "@webPlayShareCopied": {
+    "description": "Playable web round (/play/<slug>/): replaces the share button's label for two seconds."
+  },
+  "webPlayShareScore": "Score {percent}% ({correct} of {total} in the right place)",
+  "@webPlayShareScore": {
+    "description": "Playable web round (/play/<slug>/): score line of the shared text. Never add a country or a value."
+  },
+  "webPlayCtaTitle": "Play more rounds in the app",
+  "@webPlayCtaTitle": {
+    "description": "Playable web round (/play/<slug>/): line above the two store buttons."
+  },
+  "webPlayFooterNav": "Site links",
+  "@webPlayFooterNav": {
+    "description": "Playable web round (/play/<slug>/): screen-reader name of the footer links."
+  },
+  "webPlayPlacedNote": "you put #{position}",
+  "@webPlayPlacedNote": {
+    "description": "Playable web round (/play/<slug>/): under a country that was in the wrong place; {position} is 1 to 5. Very short."
+  },
+  "webPlayValueKm": "{value} km",
+  "@webPlayValueKm": {
+    "description": "Playable web round (/play/<slug>/): a length; {value} is a formatted number."
+  },
+  "webPlayValueM": "{value} m",
+  "@webPlayValueM": {
+    "description": "Playable web round (/play/<slug>/): a height in metres; {value} is a formatted number."
+  },
+  "webPlaySrScore": "Your score is {percent}%: {correct} of {total} in the right place.",
+  "@webPlaySrScore": {
+    "description": "Playable web round (/play/<slug>/): screen reader, after checking."
+  },
+  "webPlaySrCopied": "Score copied to clipboard.",
+  "@webPlaySrCopied": {
+    "description": "Playable web round (/play/<slug>/): screen reader, after sharing by copy."
+  },
+  "webPlaySrMoved": "{name} moved to position {position} of {total}.",
+  "@webPlaySrMoved": {
+    "description": "Playable web round (/play/<slug>/): screen reader, after a move."
+  },
+  "webPlaySrSelected": "{name} selected at position {position}. Tap where it goes, or use arrow keys.",
+  "@webPlaySrSelected": {
+    "description": "Playable web round (/play/<slug>/): screen reader, a country was picked up."
+  },
+  "webPlaySrCancelled": "Move cancelled.",
+  "@webPlaySrCancelled": {
+    "description": "Playable web round (/play/<slug>/): screen reader, a move was cancelled."
+  },
+  "webPlayRowIdle": "Position {position} of {total}: {name}. Drag or activate to move.",
+  "@webPlayRowIdle": {
+    "description": "Playable web round (/play/<slug>/): screen-reader name of a row."
+  },
+  "webPlayRowSelected": "Position {position} of {total}: {name}, selected. Use arrow keys or activate another row to move, Escape to cancel.",
+  "@webPlayRowSelected": {
+    "description": "Playable web round (/play/<slug>/): screen-reader name of the picked-up row."
+  },
+  "webPlayRowTarget": "Position {position} of {total}: {name}. Activate to move {selected} here.",
+  "@webPlayRowTarget": {
+    "description": "Playable web round (/play/<slug>/): screen-reader name of the other rows while {selected} is picked up."
+  },
+  "webPlayRowRight": "Position {position} of {total}: {name}, {value}. In the right place.",
+  "@webPlayRowRight": {
+    "description": "Playable web round (/play/<slug>/): screen-reader name of a row in the answer."
+  },
+  "webPlayRowWrong": "Position {position} of {total}: {name}, {value}. Not in the right place; you placed it at position {placed}.",
+  "@webPlayRowWrong": {
+    "description": "Playable web round (/play/<slug>/): screen-reader name of a row in the answer."
+  },
+  "webPlayCoastlineTitle": "Coastline (km)",
+  "@webPlayCoastlineTitle": {
+    "description": "Playable web round (/play/<slug>/): the question, as the page's heading (Coastline round)."
+  },
+  "webPlayCoastlinePageTitle": "Coastline round: which country has the longest?",
+  "@webPlayCoastlinePageTitle": {
+    "description": "Playable web round (/play/<slug>/): browser tab and link-preview title (Coastline round)."
+  },
+  "webPlayCoastlineDescription": "Put five countries in order by coastline, longest at the top. One round of Sorting Geography, played in your browser.",
+  "@webPlayCoastlineDescription": {
+    "description": "Playable web round (/play/<slug>/): search and link-preview text (Coastline round)."
+  },
+  "webPlayCoastlineCueRevealed": "Longest at the top. Real coastline lengths shown.",
+  "@webPlayCoastlineCueRevealed": {
+    "description": "Playable web round (/play/<slug>/): line under the question once the answer shows (Coastline round)."
+  },
+  "webPlayCoastlineListLabel": "Countries in your order, from longest coastline to shortest",
+  "@webPlayCoastlineListLabel": {
+    "description": "Playable web round (/play/<slug>/): screen-reader name of the board (Coastline round)."
+  },
+  "webPlayCoastlineShareQuestion": "Coastline (km) — longest at the top",
+  "@webPlayCoastlineShareQuestion": {
+    "description": "Playable web round (/play/<slug>/): the question as it appears in the shared text (Coastline round)."
+  },
+  "webPlayHighestPointTitle": "Highest point (m)",
+  "@webPlayHighestPointTitle": {
+    "description": "Playable web round (/play/<slug>/): the question, as the page's heading (HighestPoint round)."
+  },
+  "webPlayHighestPointPageTitle": "Highest point round: which country goes highest?",
+  "@webPlayHighestPointPageTitle": {
+    "description": "Playable web round (/play/<slug>/): browser tab and link-preview title (HighestPoint round)."
+  },
+  "webPlayHighestPointDescription": "Put five countries in order by their highest point, highest at the top. One round of Sorting Geography, played in your browser.",
+  "@webPlayHighestPointDescription": {
+    "description": "Playable web round (/play/<slug>/): search and link-preview text (HighestPoint round)."
+  },
+  "webPlayHighestPointCueRevealed": "Highest at the top. Real heights shown.",
+  "@webPlayHighestPointCueRevealed": {
+    "description": "Playable web round (/play/<slug>/): line under the question once the answer shows (HighestPoint round)."
+  },
+  "webPlayHighestPointListLabel": "Countries in your order, from highest point to lowest",
+  "@webPlayHighestPointListLabel": {
+    "description": "Playable web round (/play/<slug>/): screen-reader name of the board (HighestPoint round)."
+  },
+  "webPlayHighestPointShareQuestion": "Highest point (m) — highest at the top",
+  "@webPlayHighestPointShareQuestion": {
+    "description": "Playable web round (/play/<slug>/): the question as it appears in the shared text (HighestPoint round)."
+  },
+  "webPlayLongestRiverTitle": "Longest river (km)",
+  "@webPlayLongestRiverTitle": {
+    "description": "Playable web round (/play/<slug>/): the question, as the page's heading (LongestRiver round)."
+  },
+  "webPlayLongestRiverPageTitle": "Longest river round: which country has it?",
+  "@webPlayLongestRiverPageTitle": {
+    "description": "Playable web round (/play/<slug>/): browser tab and link-preview title (LongestRiver round)."
+  },
+  "webPlayLongestRiverDescription": "Put five countries in order by their longest river, longest at the top. One round of Sorting Geography, played in your browser.",
+  "@webPlayLongestRiverDescription": {
+    "description": "Playable web round (/play/<slug>/): search and link-preview text (LongestRiver round)."
+  },
+  "webPlayLongestRiverCueRevealed": "Longest at the top. Real river lengths shown.",
+  "@webPlayLongestRiverCueRevealed": {
+    "description": "Playable web round (/play/<slug>/): line under the question once the answer shows (LongestRiver round)."
+  },
+  "webPlayLongestRiverListLabel": "Countries in your order, from longest river to shortest",
+  "@webPlayLongestRiverListLabel": {
+    "description": "Playable web round (/play/<slug>/): screen-reader name of the board (LongestRiver round)."
+  },
+  "webPlayLongestRiverShareQuestion": "Longest river (km) — longest at the top",
+  "@webPlayLongestRiverShareQuestion": {
+    "description": "Playable web round (/play/<slug>/): the question as it appears in the shared text (LongestRiver round)."
+  },
+  "webPlayPopulationTitle": "Population (people)",
+  "@webPlayPopulationTitle": {
+    "description": "Playable web round (/play/<slug>/): the question, as the page's heading (Population round)."
+  },
+  "webPlayPopulationPageTitle": "Population round: which country has the most people?",
+  "@webPlayPopulationPageTitle": {
+    "description": "Playable web round (/play/<slug>/): browser tab and link-preview title (Population round)."
+  },
+  "webPlayPopulationDescription": "Put five countries in order by population, most people at the top. One round of Sorting Geography, played in your browser.",
+  "@webPlayPopulationDescription": {
+    "description": "Playable web round (/play/<slug>/): search and link-preview text (Population round)."
+  },
+  "webPlayPopulationCueRevealed": "Most people at the top. Real populations shown.",
+  "@webPlayPopulationCueRevealed": {
+    "description": "Playable web round (/play/<slug>/): line under the question once the answer shows (Population round)."
+  },
+  "webPlayPopulationListLabel": "Countries in your order, from most people to fewest",
+  "@webPlayPopulationListLabel": {
+    "description": "Playable web round (/play/<slug>/): screen-reader name of the board (Population round)."
+  },
+  "webPlayPopulationShareQuestion": "Population (people) — most people at the top",
+  "@webPlayPopulationShareQuestion": {
+    "description": "Playable web round (/play/<slug>/): the question as it appears in the shared text (Population round)."
   }
 }

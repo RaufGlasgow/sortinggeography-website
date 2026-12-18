@@ -124,6 +124,27 @@ def badges(stores=STORES, s: dict | None = None, root_prefix: str = "") -> str:
     return '<div class="badges">' + "".join(out) + "</div>"
 
 
+STORE_ICONS = {
+    "google": "M4.5 3.6c-.3.3-.5.8-.5 1.4v14c0 .6.2 1.1.5 1.4l.1.1 8-8v-.2l-8-8-.1.3zm10.7 10.7l-2.6-2.6v-.2l2.6-2.6.1.1 3.1 1.8c.9.5.9 1.3 0 1.8l-3.1 1.8-.1-.1zm-1.1 1.1L11.4 12.7 5.2 18.9c.3.3.9.3 1.5 0l7.4-3.5zm0-6.8L6.7 5.1c-.6-.3-1.2-.3-1.5 0l6.2 6.2 2.7-2.7z",
+    "apple": "M16.5 12.6c0-2.1 1.7-3.1 1.8-3.2-1-1.4-2.5-1.6-3.1-1.7-1.3-.1-2.6.8-3.2.8-.7 0-1.7-.8-2.8-.7-1.4 0-2.8.8-3.5 2.1-1.5 2.6-.4 6.4 1.1 8.5.7 1 1.6 2.2 2.7 2.1 1.1 0 1.5-.7 2.8-.7s1.7.7 2.8.7c1.2 0 1.9-1 2.6-2.1.8-1.2 1.2-2.4 1.2-2.4-.1 0-2.4-.9-2.4-3.4zM14.3 6.2c.6-.7 1-1.7.9-2.7-.9 0-1.9.6-2.5 1.3-.5.6-1 1.6-.9 2.6 1 .1 2-.5 2.5-1.2z",
+}
+
+
+def play_store_buttons(stores, home: str) -> str:
+    """The two store buttons on a web round (/play/<slug>/, play/play.css). Before
+    launch both lead to the home page; from launch, to the listings (home while a
+    store has no link yet)."""
+    def row(state: str, live: bool) -> str:
+        out = []
+        for key, name, url in stores:
+            href = html.escape(url if live and url else home, quote=True)
+            out.append(f'<a class="store-btn" href="{href}" rel="noopener">'
+                       f'<svg class="store-ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
+                       f'<path d="{STORE_ICONS[key]}"></path></svg><span>{name}</span></a>')
+        return f'<div class="store-row {state}">' + "".join(out) + "</div>"
+    return row("only-pre", False) + row("only-post", True)
+
+
 def all_linked(stores=STORES) -> bool:
     """Review F1: the "out" sentence names the platforms only when EVERY store
     has a link. Until then it says just "Out now" (Ra'uf 2026-11-18: one
@@ -216,6 +237,7 @@ def regions(ms: int, stores=STORES, lang: str = "en", root: pathlib.Path = ROOT,
             f'{badges(stores, s, rp)}'
             '</div>'
             '</div>'),
+        "play-stores": play_store_buttons(stores, lp or "./"),
     }
 
 

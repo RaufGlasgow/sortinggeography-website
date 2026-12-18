@@ -1,0 +1,745 @@
+/* The playable web round (/play/<slug>/). Ported from the prototype Ra'uf approved
+   2026-12-18 (game repo: update-2027-02/playable-web-round.html). Colours are the
+   site's own tokens (style.css). Every page in play/ shares this one file. */
+
+@font-face {
+  font-family: "Comfortaa";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../fonts/comfortaa/comfortaa-latin-700-normal.woff2") format("woff2");
+}
+
+:root {
+  --primary: #103A22;
+  --primary-hover: #146B3A;
+  --on-primary: #F7F4EA;
+  --secondary: #2C6E9E;
+  --success: #1F9D5C;
+  --error: #C83D54;
+  --bg: #F7F4EA;
+  --surface: #F4F1E6;
+  --surface-alt: #E7E1CE;
+  --border: #B1ABA0;
+  --rule: #CFC8B6;
+  --ink: #103A22;
+  --muted: #536156;
+  --hi: #146B3A;
+  --hi-pill: rgba(20, 107, 58, 0.14);
+  --blue-tint: #E6EEF4;
+  --success-tint: #E3F3EA;
+  --error-tint: #F9E6EA;
+  --flag-edge: rgba(16, 58, 34, 0.22);
+  --f-title: "Comfortaa", ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+  --f-ui: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, "Segoe UI", Roboto, "Noto Sans JP", sans-serif;
+  --radius: 20px;
+  --band-radius: 14px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --primary: #287B4C;
+    --primary-hover: #21663F;
+    --on-primary: #F2F0E6;
+    --secondary: #5B9BD5;
+    --success: #5EE6A0;
+    --error: #F2738A;
+    --bg: #000000;
+    --surface: #243029;
+    --surface-alt: #14201A;
+    --border: #3A4A40;
+    --rule: #2C3A31;
+    --ink: #F2F0E6;
+    --muted: #A9B3AB;
+    --hi: #40C17D;
+    --hi-pill: rgba(61, 187, 121, 0.16);
+    --blue-tint: #0E1B26;
+    --success-tint: #10261B;
+    --error-tint: #2B1319;
+    --flag-edge: rgba(242, 240, 230, 0.24);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --primary: #287B4C;
+  --primary-hover: #21663F;
+  --on-primary: #F2F0E6;
+  --secondary: #5B9BD5;
+  --success: #5EE6A0;
+  --error: #F2738A;
+  --bg: #000000;
+  --surface: #243029;
+  --surface-alt: #14201A;
+  --border: #3A4A40;
+  --rule: #2C3A31;
+  --ink: #F2F0E6;
+  --muted: #A9B3AB;
+  --hi: #40C17D;
+  --hi-pill: rgba(61, 187, 121, 0.16);
+  --blue-tint: #0E1B26;
+  --success-tint: #10261B;
+  --error-tint: #2B1319;
+  --flag-edge: rgba(242, 240, 230, 0.24);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+/* The site's one launch switch (src/launch.js, stamped on <html> by the worker). */
+html:not([data-launch="out"]) .only-post { display: none !important; }
+html[data-launch="out"] .only-pre { display: none !important; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.5 var(--f-ui);
+  -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--hi);
+  text-underline-offset: 3px;
+}
+
+button:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2.5px solid var(--secondary);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---- Game screen: fits whole round within 375x667, iPad and desktop ---- */
+.game-screen {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- Site header (compact single-row variant of index.html .hd) -------- */
+.hd {
+  border-bottom: 1.5px solid var(--border);
+  background: var(--bg);
+  flex: none;
+}
+
+.hd-in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+.wm {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  color: var(--ink);
+  font: 700 17px/1.2 var(--f-title);
+}
+
+.wm-ic {
+  width: 24px;
+  height: 24px;
+  color: var(--primary);
+  flex: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .wm-ic { color: var(--hi); }
+}
+:root[data-theme="dark"] .wm-ic { color: var(--hi); }
+
+.hd-home {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: none;
+  padding: 4px 0;
+}
+.hd-home:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+/* ---- Main playable stage (bounded 480px Atlas column) ------------------ */
+.stage {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  max-width: 512px; /* 480px Atlas column + 16px side margins */
+  margin: 0 auto;
+  padding: 10px 16px 12px;
+}
+
+.q-head {
+  text-align: center;
+  margin-bottom: 8px;
+}
+
+.q-title {
+  margin: 0;
+  font: 700 22px/1.15 var(--f-title);
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.q-cue {
+  margin: 3px 0 0;
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* ---- Play board container (matches PlayBoard surfaceAlt + border) ------ */
+.board {
+  background: var(--surface-alt);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+}
+
+.cap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  line-height: 1;
+  user-select: none;
+}
+
+.cap-top { margin-bottom: 7px; }
+.cap-bottom { margin-top: 7px; }
+
+.cap-ic {
+  width: 10px;
+  height: 10px;
+  flex: none;
+}
+
+/* ---- Ordered list of 5 country bands ----------------------------------- */
+.band-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  position: relative;
+}
+
+.band-item {
+  position: relative;
+  margin: 0;
+  padding: 0;
+}
+
+.band {
+  width: 100%;
+  height: 52px;
+  display: grid;
+  grid-template-columns: 22px 36px minmax(0, 1fr) 88px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1.5px solid var(--border);
+  border-radius: var(--band-radius);
+  font: 600 16px/1.2 var(--f-ui);
+  text-align: left;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 140ms ease,
+              background-color 140ms ease;
+}
+
+.band:hover:not(.is-revealed):not(.is-dragging) {
+  border-color: var(--ink);
+}
+
+.band.is-selected {
+  border-color: var(--secondary);
+  border-width: 2px;
+  padding: 0 11.5px;
+  background: var(--blue-tint);
+}
+
+.band.is-target-hint {
+  border-style: dashed;
+  border-color: var(--secondary);
+}
+
+.band.is-dragging {
+  cursor: grabbing;
+  z-index: 20;
+  position: relative;
+  border-color: var(--secondary);
+  border-width: 2px;
+  padding: 0 11.5px;
+  background: var(--surface);
+  transition: none;
+}
+
+.band.is-revealed {
+  cursor: default;
+  touch-action: auto;
+  height: 44px;
+}
+
+.band.is-revealed.is-correct {
+  border-color: var(--success);
+}
+
+.band.is-revealed.is-missed {
+  border-color: var(--border);
+}
+
+/* Slot rank number (1-5) */
+.slot-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--hi-pill);
+  color: var(--hi);
+  display: grid;
+  place-items: center;
+  font: 700 12px/1 var(--f-title);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.band.is-selected .slot-num {
+  background: var(--secondary);
+  color: var(--bg);
+}
+
+/* Flag box + lower-right verdict badge (matches RevealVerdictBadge) */
+.flag-wrap {
+  position: relative;
+  width: 34px;
+  height: 24px;
+  flex: none;
+}
+
+.flag-svg {
+  display: block;
+  width: 34px;
+  height: 24px;
+  border-radius: 3px;
+  border: 1px solid var(--flag-edge);
+  background: var(--surface-alt);
+  /* An <img> would otherwise start the browser's own picture drag. */
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+.verdict-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--surface);
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
+.band.is-revealed .verdict-badge {
+  opacity: 1;
+}
+
+.verdict-dot {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+
+.verdict-dot.ok {
+  background: var(--success);
+  color: var(--bg);
+}
+
+.verdict-dot.miss {
+  background: var(--error);
+  color: var(--bg);
+}
+
+.verdict-ic {
+  width: 10px;
+  height: 10px;
+}
+
+/* Country name + optional prior-slot label after reveal */
+.name-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+}
+
+.country-name {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+  font-size: 15.5px;
+  line-height: 1.15;
+}
+
+.placed-note {
+  display: block;
+  font-size: 11px;
+  line-height: 1.1;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* Trailing slot: fixed 88px width in play AND reveal so names never jump */
+.trailing {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.drag-ic {
+  width: 22px;
+  height: 22px;
+  color: var(--muted);
+  flex: none;
+}
+
+.value-txt {
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ink);
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+
+.band.is-revealed .value-txt {
+  opacity: 1;
+}
+
+/* ---- Play-state bottom action ------------------------------------------ */
+.play-actions {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--primary);
+  color: var(--on-primary);
+  border: 1.5px solid var(--primary);
+  border-radius: 999px;
+  padding: 12px 20px;
+  font: 700 16px/1.1 var(--f-ui);
+  text-decoration: none;
+  cursor: pointer;
+  min-height: 48px;
+  white-space: nowrap;
+}
+
+.btn:hover {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+
+.btn-full {
+  width: 100%;
+}
+
+.source-line {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* ---- Reveal-state result panel (same screen, fits 375x667) ------------- */
+.stage.is-revealed .q-head {
+  margin-bottom: 6px;
+}
+
+.stage.is-revealed .board {
+  padding: 6px 10px;
+}
+
+.stage.is-revealed .cap-top { margin-bottom: 5px; }
+.stage.is-revealed .cap-bottom { margin-top: 5px; }
+.stage.is-revealed .band-list { gap: 5px; }
+
+.result-panel {
+  margin-top: 8px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  padding: 11px 12px 12px;
+}
+
+.score-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.score-block {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.score-pct {
+  font: 700 28px/1 var(--f-title);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.score-derivation {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.btn-share {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1.5px solid var(--border);
+  border-radius: 999px;
+  padding: 0 13px;
+  height: 36px;
+  font: 700 13px/1 var(--f-ui);
+  cursor: pointer;
+  white-space: nowrap;
+  flex: none;
+}
+
+.btn-share:hover {
+  border-color: var(--ink);
+}
+
+.btn-share-ic {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.score-meta {
+  margin: 5px 0 0;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+.cta-block {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1.5px solid var(--rule);
+}
+
+.cta-title {
+  margin: 0 0 8px;
+  font: 700 14px/1.2 var(--f-title);
+  text-align: center;
+  color: var(--ink);
+}
+
+.store-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.store-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px 10px;
+  background: var(--primary);
+  color: var(--on-primary);
+  border: 1.5px solid var(--primary);
+  border-radius: 12px;
+  text-decoration: none;
+  font: 700 14px/1.1 var(--f-ui);
+  white-space: nowrap;
+}
+
+.store-btn:hover {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+
+.store-ic {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+
+/* ---- Size class 2 & 3: iPad (600px+) and Desktop (1024px+) ------------- */
+@media (min-width: 600px) {
+  .hd-in { padding: 14px 32px; }
+  .wm { font-size: 18px; }
+  .wm-ic { width: 26px; height: 26px; }
+  .stage {
+    max-width: 544px; /* 480px column + 32px margins */
+    padding: 20px 32px 24px;
+  }
+  .q-head { margin-bottom: 14px; }
+  .q-title { font-size: 28px; }
+  .q-cue { font-size: 14.5px; margin-top: 5px; }
+  .board { padding: 12px 14px; }
+  .cap { font-size: 11.5px; }
+  .cap-top { margin-bottom: 10px; }
+  .cap-bottom { margin-top: 10px; }
+  .band-list { gap: 9px; }
+  .band {
+    height: 58px;
+    padding: 0 14px;
+    grid-template-columns: 26px 38px minmax(0, 1fr) 96px;
+    gap: 12px;
+  }
+  .band.is-selected,
+  .band.is-dragging {
+    padding: 0 13.5px;
+  }
+  .band.is-revealed { height: 54px; }
+  .slot-num { width: 26px; height: 26px; font-size: 13px; }
+  .country-name { font-size: 16.5px; }
+  .value-txt { font-size: 15px; }
+  .stage.is-revealed .band-list { gap: 8px; }
+  .stage.is-revealed .board { padding: 12px 14px; }
+  .result-panel {
+    margin-top: 14px;
+    padding: 16px 18px;
+  }
+  .score-pct { font-size: 34px; }
+  .score-derivation { font-size: 15px; }
+  .score-meta { font-size: 12.5px; }
+  .btn-share { height: 40px; padding: 0 16px; font-size: 14px; }
+  .cta-block { margin-top: 14px; padding-top: 14px; }
+  .cta-title { font-size: 15.5px; margin-bottom: 10px; }
+  .store-row { gap: 12px; }
+  .store-btn { min-height: 48px; font-size: 15px; }
+}
+
+@media (min-width: 1024px) {
+  .hd-in { padding: 16px 40px; }
+}
+
+/* ---- Reduced motion ---------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---- Site footer (matches sortinggeography-website/index.html .ft) ----- */
+.ft {
+  border-top: 1.5px solid var(--border);
+  background: var(--surface-alt);
+}
+
+.ft-in {
+  display: grid;
+  gap: 12px;
+  padding: 24px 16px;
+  justify-items: center;
+  text-align: center;
+  max-width: 704px;
+  margin: 0 auto;
+}
+
+.ft-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  justify-content: center;
+}
+
+.ft-links a {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.ft-links a:hover { text-decoration: underline; }
+
+.ft-fam {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 0;
+}
+
+/* Short phone browsers (iPhone SE in Safari): the whole result stays on one screen */
+@media (max-width: 599px) and (max-height: 610px) {
+  .hd-in { padding-top: 7px; padding-bottom: 7px; }
+  .stage.is-revealed .band.is-revealed { height: 36px; }
+  .stage.is-revealed .band-list { gap: 4px; }
+  .stage.is-revealed .q-cue { display: none; }
+  .stage.is-revealed .result-panel { margin-top: 6px; padding-top: 8px; padding-bottom: 8px; }
+  .stage.is-revealed .cta-block { margin-top: 6px; padding-top: 6px; }
+}

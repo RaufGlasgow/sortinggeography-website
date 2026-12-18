@@ -590,6 +590,8 @@ def build(root: pathlib.Path = ROOT) -> None:
         print(f"how-to-play omitted (missing keys): {', '.join(missing_htp)}")
     for w in htp_warnings:
         print(w)
+    import build_play
+    build_play.build(root)
     build_launch.build(root)
     import build_features
     import build_seo

@@ -1,0 +1,98 @@
+{
+  "_note": "Written by scripts/build_play.py --game from the game's dataset. Never edit by hand.",
+  "dataset_version": "dataset-v096-4e91d8d40188",
+  "rounds": {
+    "coastline-01": {
+      "axis": "coastline_km",
+      "web_republish": "allowed",
+      "parked": "false",
+      "licence": "CIA World Factbook: public domain",
+      "sources": [
+        "CIA World Factbook 2024 edition, field `coastline` (archived 2024-04-18)"
+      ],
+      "values": {
+        "AU": 25760,
+        "GR": 13676,
+        "IT": 7600,
+        "JP": 29751,
+        "NO": 25148
+      },
+      "verified": {
+        "AU": "verified",
+        "GR": "verified",
+        "IT": "verified",
+        "JP": "verified",
+        "NO": "verified"
+      }
+    },
+    "highest-point-01": {
+      "axis": "highest_point_m",
+      "web_republish": "allowed",
+      "parked": "false",
+      "licence": "CIA World Factbook: public domain",
+      "sources": [
+        "CIA World Factbook 2024 edition, field `elevation` (highest point)"
+      ],
+      "values": {
+        "CH": 4634,
+        "GB": 1345,
+        "JP": 3776,
+        "NP": 8849,
+        "US": 6190
+      },
+      "verified": {
+        "CH": "verified",
+        "GB": "verified",
+        "JP": "verified",
+        "NP": "verified",
+        "US": "verified"
+      }
+    },
+    "longest-river-01": {
+      "axis": "longest_river_km",
+      "web_republish": "allowed",
+      "parked": "false",
+      "licence": "CIA World Factbook: public domain",
+      "sources": [
+        "CIA World Factbook 2024 edition, field `major rivers (by length in km)`"
+      ],
+      "values": {
+        "AR": 4880,
+        "DE": 2888,
+        "EG": 6650,
+        "FR": 1233,
+        "US": 3768
+      },
+      "verified": {
+        "AR": "verified",
+        "DE": "verified",
+        "EG": "verified",
+        "FR": "verified",
+        "US": "verified"
+      }
+    },
+    "population-01": {
+      "axis": "population",
+      "web_republish": "allowed",
+      "parked": "false",
+      "licence": "CC BY 4.0",
+      "sources": [
+        "World Bank WDI 2023"
+      ],
+      "values": {
+        "AU": 26659922,
+        "BR": 211140729,
+        "DE": 83287273,
+        "JP": 124516650,
+        "US": 336755052
+      },
+      "verified": {
+        "AU": "verified",
+        "BR": "verified",
+        "DE": "verified",
+        "JP": "verified",
+        "US": "verified"
+      }
+    }
+  }
+}
