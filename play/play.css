@@ -460,8 +460,8 @@ a:focus-visible,
   transition: opacity 240ms ease;
 }
 
-/* "336,755,052": one size down, so it stays inside the fixed column. */
-.value-txt.is-long { font-size: 13px; }
+/* "336,755,052": smaller, so it stays inside the fixed column (84 of 88 px in Safari). */
+.value-txt.is-long { font-size: 12px; }
 
 .band.is-revealed .value-txt {
   opacity: 1;
@@ -670,7 +670,7 @@ a:focus-visible,
   .slot-num { width: 26px; height: 26px; font-size: 13px; }
   .country-name { font-size: 16.5px; }
   .value-txt { font-size: 15px; }
-  .value-txt.is-long { font-size: 14px; }
+  .value-txt.is-long { font-size: 13.5px; }
   .stage.is-revealed .band-list { gap: 8px; }
   .stage.is-revealed .board { padding: 12px 14px; }
   .result-panel {
