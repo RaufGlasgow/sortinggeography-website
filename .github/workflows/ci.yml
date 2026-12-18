@@ -184,6 +184,12 @@ jobs:
       - name: CI tests the same wrangler version that deploys (Story 18.9c)
         run: python3 scripts/check_wrangler_pin.py
 
+      - name: Playable web rounds are current, and only allowed, unparked, complete, tie-free measures
+        run: |
+          python3 scripts/build_play.py --check
+          python3 scripts/test_play.py
+          node --test scripts/test_play.mjs
+
       - name: Sitemap matches served indexable pages
         run: python3 scripts/build_sitemap.py --check
 

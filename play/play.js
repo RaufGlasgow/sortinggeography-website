@@ -40,6 +40,9 @@ ROUND.countries.forEach(function (c) {
   flagById[c.id] = img;
 });
 
+/* One value too wide for its column: all five go down a size, so they match. */
+const longValues = ROUND.countries.some(function (c) { return c.label.length > 10; });
+
 const canonicalIds = ROUND.countries.map(function (c) { return c.id; });
 
 /* DOM refs */
@@ -207,7 +210,9 @@ function renderBoard(focusId) {
     el.querySelector(".flag-wrap").prepend(flagById[id]);
     el.querySelector(".country-name").textContent = c.name;
     if (revealed) {
-      el.querySelector(".value-txt").textContent = c.label;
+      const valueEl = el.querySelector(".value-txt");
+      valueEl.textContent = c.label;
+      valueEl.classList.toggle("is-long", longValues);
       if (!placedCorrectly) {
         const note = document.createElement("span");
         note.className = "placed-note";

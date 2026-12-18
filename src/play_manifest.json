@@ -34,15 +34,15 @@
         "CIA World Factbook 2024 edition, field `elevation` (highest point)"
       ],
       "values": {
+        "AU": 2228,
         "CH": 4634,
-        "GB": 1345,
         "JP": 3776,
         "NP": 8849,
         "US": 6190
       },
       "verified": {
+        "AU": "verified",
         "CH": "verified",
-        "GB": "verified",
         "JP": "verified",
         "NP": "verified",
         "US": "verified"
