@@ -3,7 +3,7 @@
 // file draws it and handles drag, tap and keyboard. It stores nothing and asks
 // the network for nothing but the five flags. Rules and share text: round.js.
 
-import { buildShareText, fill, scorePositional, shuffleNotCanonical } from './round.js';
+import { buildShareText, createBoard, fill, scorePositional, shuffleNotCanonical } from './round.js';
 
 const ROUND = JSON.parse(document.getElementById("round").textContent);
 const S = ROUND.strings;
@@ -60,8 +60,7 @@ const shareLabelEl = document.getElementById("share-label");
 const srLiveEl = document.getElementById("sr-live");
 
 /* Game state */
-let order = shuffleNotCanonical(canonicalIds);
-let selectedId = null;
+const board = createBoard(shuffleNotCanonical(canonicalIds));
 let revealed = false;
 let lastResult = null;
 let committedPosById = Object.create(null);
@@ -79,19 +78,13 @@ function announce(msg) {
   });
 }
 
-function announceMove(id, idx) {
-  announce(fill(S.srMoved, { name: countryById[id].name, position: idx + 1, total: order.length }));
-}
-
-function moveInOrder(fromIdx, toIdx) {
-  if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= order.length || toIdx >= order.length) {
-    return false;
-  }
-  const next = order.slice();
-  const moved = next.splice(fromIdx, 1)[0];
-  next.splice(toIdx, 0, moved);
-  order = next;
-  return true;
+/* Says what board reported, and only that. */
+function announceResult(result) {
+  if (!result) return;
+  const name = countryById[result.id].name;
+  if (result.did === "picked") announce(fill(S.srSelected, { name: name, position: result.position }));
+  else if (result.did === "moved") announce(fill(S.srMoved, { name: name, position: result.position, total: canonicalIds.length }));
+  else announce(S.srCancelled);
 }
 
 function captureTops() {
@@ -143,15 +136,17 @@ function updateCueText() {
     cueEl.textContent = S.cueRevealed;
     return;
   }
-  if (selectedId) {
-    cueEl.textContent = fill(S.cueSelected, { name: countryById[selectedId].name });
+  const picked = board.picked();
+  if (picked) {
+    cueEl.textContent = fill(board.hasMoved() ? S.cueMoved : S.cueSelected, { name: countryById[picked].name });
   } else {
     cueEl.textContent = S.cue;
   }
 }
 
 function renderBoard(focusId) {
-  const idsToRender = revealed ? canonicalIds : order;
+  const idsToRender = revealed ? canonicalIds : board.order();
+  const picked = board.picked();
   const total = idsToRender.length;
   const frag = document.createDocumentFragment();
 
@@ -174,20 +169,18 @@ function renderBoard(focusId) {
       playerPos = committedPosById[id];
       placedCorrectly = (playerPos === pos);
       el.classList.add("is-revealed", placedCorrectly ? "is-correct" : "is-missed");
-      el.setAttribute("aria-label", fill(placedCorrectly ? S.rowRight : S.rowWrong,
-        { position: pos, total: total, name: c.name, value: c.label, placed: playerPos }));
     } else {
-      const isSelected = selectedId === id;
+      const isSelected = picked === id;
       if (isSelected) {
         el.classList.add("is-selected");
         el.setAttribute("aria-pressed", "true");
         el.setAttribute("aria-label", fill(S.rowSelected, { position: pos, total: total, name: c.name }));
       } else {
         el.setAttribute("aria-pressed", "false");
-        if (selectedId) {
+        if (picked) {
           el.classList.add("is-target-hint");
           el.setAttribute("aria-label", fill(S.rowTarget,
-            { position: pos, total: total, name: c.name, selected: countryById[selectedId].name }));
+            { position: pos, total: total, name: c.name, selected: countryById[picked].name }));
         } else {
           el.setAttribute("aria-label", fill(S.rowIdle, { position: pos, total: total, name: c.name }));
         }
@@ -219,6 +212,14 @@ function renderBoard(focusId) {
         note.textContent = fill(S.placedNote, { position: playerPos });
         el.querySelector(".name-col").appendChild(note);
       }
+      /* A <div> has no role, so an aria-label on it is ignored. The row's words
+         are real text instead, and what they describe is hidden from readers. */
+      Array.prototype.forEach.call(el.children, function (part) { part.setAttribute("aria-hidden", "true"); });
+      const words = document.createElement("span");
+      words.className = "sr-only";
+      words.textContent = fill(placedCorrectly ? S.rowRight : S.rowWrong,
+        { position: pos, total: total, name: c.name, value: c.label, placed: playerPos });
+      el.appendChild(words);
     }
 
     if (!revealed) {
@@ -244,12 +245,14 @@ function renderBoard(focusId) {
 /* ---- Pointer drag (touch + mouse) ------------------------------------ */
 function onBandPointerDown(e) {
   if (revealed) return;
+  const id = e.currentTarget.dataset.id;
+  finishDrag(false); /* a second finger or pointer ends the drag before it */
   if (!e.isPrimary) return;
   if (e.pointerType === "mouse" && e.button !== 0) return;
 
-  const btn = e.currentTarget;
+  /* Looked up again: ending the drag before may have redrawn the rows. */
+  const btn = listEl.querySelector('.band[data-id="' + id + '"]');
   const startIndex = Number(btn.dataset.index);
-  const id = btn.dataset.id;
   const buttons = Array.prototype.slice.call(listEl.querySelectorAll(".band"));
   const rects = buttons.map(function (b) { return b.getBoundingClientRect(); });
   const pitch = rects.length > 1 ? (rects[1].top - rects[0].top) : (rects[0].height + 7);
@@ -270,6 +273,8 @@ function onBandPointerDown(e) {
   window.addEventListener("pointermove", onWindowPointerMove);
   window.addEventListener("pointerup", onWindowPointerUp);
   window.addEventListener("pointercancel", onWindowPointerCancel);
+  window.addEventListener("blur", abandonDrag);
+  btn.addEventListener("lostpointercapture", abandonDrag);
 }
 
 function onWindowPointerMove(e) {
@@ -280,7 +285,7 @@ function onWindowPointerMove(e) {
   if (!dragState.active) {
     if (Math.hypot(dx, dy) < 6) return;
     dragState.active = true;
-    selectedId = null;
+    board.release();
     updateCueText();
     dragState.buttons.forEach(function (b) {
       b.classList.remove("is-selected", "is-target-hint");
@@ -322,6 +327,9 @@ function applyDragSiblingShifts() {
   });
 }
 
+/* Every way a drag ends comes through here: let go (commit), or cancelled by the
+   system, lost capture, the window losing focus, a second pointer, Escape, or
+   "Check my order" (no commit: the row goes back). */
 function finishDrag(commit) {
   if (!dragState) return;
   const state = dragState;
@@ -330,6 +338,8 @@ function finishDrag(commit) {
   window.removeEventListener("pointermove", onWindowPointerMove);
   window.removeEventListener("pointerup", onWindowPointerUp);
   window.removeEventListener("pointercancel", onWindowPointerCancel);
+  window.removeEventListener("blur", abandonDrag);
+  state.btn.removeEventListener("lostpointercapture", abandonDrag);
 
   if (!state.active) return;
 
@@ -338,13 +348,13 @@ function finishDrag(commit) {
 
   try { state.btn.releasePointerCapture(state.pointerId); } catch (_) {}
 
-  if (commit && state.targetIndex !== state.startIndex) {
-    moveInOrder(state.startIndex, state.targetIndex);
-    renderBoard(state.id);
-    announceMove(state.id, state.targetIndex);
-  } else {
-    renderBoard(state.id);
-  }
+  const result = commit ? board.drop(state.id, state.targetIndex) : null;
+  renderBoard(state.id);
+  announceResult(result);
+}
+
+function abandonDrag() {
+  finishDrag(false);
 }
 
 function onWindowPointerUp(e) {
@@ -362,74 +372,64 @@ function onBandClick(e) {
   if (revealed) return;
   if (suppressNextClick) return;
 
-  const id = e.currentTarget.dataset.id;
-  const idx = Number(e.currentTarget.dataset.index);
-
-  if (!selectedId) {
-    selectedId = id;
-    renderBoard(id);
-    announce(fill(S.srSelected, { name: countryById[id].name, position: idx + 1 }));
-    return;
-  }
-
-  if (selectedId === id) {
-    selectedId = null;
-    renderBoard(id);
-    announce(S.srCancelled);
-    return;
-  }
-
-  const fromIdx = order.indexOf(selectedId);
-  const movedId = selectedId;
+  finishDrag(false); /* Enter or Space while the mouse still holds a row */
   const beforeTops = captureTops();
-  selectedId = null;
-  moveInOrder(fromIdx, idx);
-  renderBoard(movedId);
+  const result = board.activate(e.currentTarget.dataset.id);
+  renderBoard(result.id);
   animateFlip(beforeTops, false);
-  announceMove(movedId, idx);
+  announceResult(result);
 }
 
 /* ---- Keyboard reorder ------------------------------------------------ */
 function onBandKeyDown(e) {
   if (revealed) return;
+  if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+  e.preventDefault();
+  finishDrag(false);
   const id = e.currentTarget.dataset.id;
-  const idx = Number(e.currentTarget.dataset.index);
+  const delta = e.key === "ArrowUp" ? -1 : 1;
 
-  if (e.key === "Escape" && selectedId) {
-    e.preventDefault();
-    const focusBack = selectedId;
-    selectedId = null;
-    renderBoard(focusBack);
+  if (board.picked() === id) {
+    const beforeTops = captureTops();
+    const result = board.nudge(delta);
+    if (!result) return;
+    renderBoard(id);
+    animateFlip(beforeTops, false);
+    announceResult(result);
+  } else {
+    const focusIdx = Math.max(0, Math.min(canonicalIds.length - 1, board.order().indexOf(id) + delta));
+    const nextBtn = listEl.querySelector('.band[data-index="' + focusIdx + '"]');
+    if (nextBtn) nextBtn.focus();
+  }
+}
+
+/* Escape works wherever the focus is, also on "Check my order". */
+document.addEventListener("keydown", function (e) {
+  if (e.key !== "Escape" || revealed) return;
+  const wasDragging = dragState !== null && dragState.active;
+  finishDrag(false);
+  if (wasDragging) {
     announce(S.srCancelled);
     return;
   }
-
-  if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-    e.preventDefault();
-    const delta = e.key === "ArrowUp" ? -1 : 1;
-
-    if (selectedId === id) {
-      const nextIdx = idx + delta;
-      if (nextIdx < 0 || nextIdx >= order.length) return;
-      const beforeTops = captureTops();
-      moveInOrder(idx, nextIdx);
-      renderBoard(id);
-      animateFlip(beforeTops, false);
-      announceMove(id, nextIdx);
-    } else {
-      const focusIdx = Math.max(0, Math.min(order.length - 1, idx + delta));
-      const nextBtn = listEl.querySelector('.band[data-index="' + focusIdx + '"]');
-      if (nextBtn) nextBtn.focus();
-    }
-  }
-}
+  const focusInList = listEl.contains(document.activeElement);
+  const beforeTops = captureTops();
+  const result = board.cancel();
+  if (!result) return;
+  e.preventDefault();
+  renderBoard(focusInList ? result.id : null);
+  animateFlip(beforeTops, false);
+  announceResult(result);
+});
 
 /* ---- Check my order (in-place reveal) -------------------------------- */
 checkBtn.addEventListener("click", function () {
   if (revealed) return;
 
+  finishDrag(false);
   const beforeTops = captureTops();
-  selectedId = null;
+  board.release();
+  const order = board.order();
   committedPosById = Object.create(null);
   order.forEach(function (id, idx) {
     committedPosById[id] = idx + 1;
@@ -445,6 +445,7 @@ checkBtn.addEventListener("click", function () {
   scorePctEl.textContent = lastResult.percent + "%";
   scoreDerivEl.textContent = fill(S.scoreLine, { correct: lastResult.correctSlots, total: lastResult.totalSlots });
 
+  listEl.setAttribute("aria-label", S.listLabelRevealed);
   renderBoard(null);
   animateFlip(beforeTops, true);
 

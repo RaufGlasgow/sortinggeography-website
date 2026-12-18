@@ -59,7 +59,7 @@ DIRECTIONS = {
 }
 # The strings play/play.js needs while playing.
 JS_STRINGS = (
-    "cueSelected", "scoreLine", "shareButton", "shareCopied", "shareScore", "placedNote",
+    "cueSelected", "cueMoved", "scoreLine", "shareButton", "shareCopied", "shareScore", "placedNote",
     "srScore", "srCopied", "srMoved", "srSelected", "srCancelled",
     "rowIdle", "rowSelected", "rowTarget", "rowRight", "rowWrong",
 )
@@ -148,25 +148,41 @@ def validate(r: dict, e: dict, denied: set[str]) -> list[str]:
             bad.append(f"{slug}: {iso} has no value for {axis}")
         elif (e.get("verified") or {}).get(iso) != "verified":
             bad.append(f"{slug}: {iso}'s value for {axis} is not verified")
-    # Compared as shown: 10.04 and 10.01 both read "10.0" to a player.
-    shown: dict[str, str] = {}
-    for iso, v in sorted(values.items()):
-        if is_value(v):
-            text = number(v)
-            if text in shown:
-                bad.append(f"{slug}: {shown[text]} and {iso} tie at {text}")
-            shown[text] = iso
-    return bad
+    return bad + [f"{slug}: {a} and {b} tie at {text}" for a, b, text in ties(values)]
 
 
-def number(v: float) -> str:
-    return f"{v:,}" if isinstance(v, int) else f"{v:,.1f}"
+def decimals_for(values: dict) -> int:
+    """One decimal for the whole round when any value has a fraction, else none."""
+    return int(any(is_value(v) and v != int(v) for v in values.values()))
+
+
+def number(v: float, decimals: int) -> str:
+    """The number a player sees. `+ 0` turns a rounded -0.0 into 0.0."""
+    return f"{round(v, decimals) + 0:,.{decimals}f}"
+
+
+def ties(values: dict) -> list[tuple[str, str, str]]:
+    """The one place a tie is decided: equal as numbers, whatever their type
+    (10 and 10.0), or equal as shown (10 and 10.04 both read "10.0")."""
+    decimals = decimals_for(values)
+    found = [(iso, v, number(v, decimals)) for iso, v in sorted(values.items()) if is_value(v)]
+    return [(a, b, shown) for i, (a, v, shown) in enumerate(found)
+            for b, w, other in found[i + 1:] if v == w or shown == other]
+
+
+# The only licences that ask for no credit. "X: " or "(X)" may say which source.
+NO_CREDIT_ASKED = re.compile(r"(?:[^:/]+:\s*)?(?:public domain|CC0)(?:\s*\([^)]*\))?", re.I)
+
+
+def asks_for_credit(licence: str) -> bool:
+    """True unless every part of "A / B" is public domain or CC0: an unknown wording counts as asking."""
+    return not all(NO_CREDIT_ASKED.fullmatch(part.strip()) for part in re.split(r"\s/\s", licence))
 
 
 def credit(e: dict) -> str:
     """'CIA World Factbook', 'World Bank WDI 2023 (CC BY 4.0)': who, and the licence when it asks to be named."""
     who = re.split(r"\s+\d{4} edition\b|,\s*field\b", e["sources"][0])[0].strip()
-    return f"{who} ({e['licence']})" if e["licence"].startswith("CC ") else who
+    return f"{who} ({e['licence']})" if asks_for_credit(e["licence"]) else who
 
 
 def game_show(game: pathlib.Path, ref: str, path: str) -> str:
@@ -214,14 +230,16 @@ def round_data(r: dict, e: dict, s: dict[str, str], names: dict[str, str]) -> di
     """What play/play.js reads. Countries are in the right order, highest value first."""
     group = "webPlay" + r["strings"]
     label = s[r["value"]] if r["value"] else "{value}"
+    decimals = decimals_for(e["values"])
     strings = {k: s["webPlay" + k[0].upper() + k[1:]] for k in JS_STRINGS}
     strings["cue"] = s[DIRECTIONS[r["direction"]][0]]
     strings["cueRevealed"] = s[group + "CueRevealed"]
+    strings["listLabelRevealed"] = s[group + "ListLabelRevealed"]
     return {
         "url": f"{SITE}/play/{r['slug']}/",
         "shareQuestion": s[group + "ShareQuestion"],
         "countries": [
-            {"id": iso, "name": names[iso], "label": label.replace("{value}", number(v)),
+            {"id": iso, "name": names[iso], "label": label.replace("{value}", number(v, decimals)),
              "flag": f"{ROOT_PREFIX}images/flags/{iso.lower()}.svg"}
             for iso, v in sorted(e["values"].items(), key=lambda kv: -kv[1])
         ],

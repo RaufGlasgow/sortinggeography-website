@@ -1088,6 +1088,10 @@
   "@webPlayCueSelected": {
     "description": "Playable web round (/play/<slug>/): shown while a country is picked up; {name} is the country."
   },
+  "webPlayCueMoved": "{name} moved. Enter to keep, Escape to undo.",
+  "@webPlayCueMoved": {
+    "description": "Playable web round (/play/<slug>/): shown after a picked-up country was moved with the arrow keys; Enter and Escape are keys. Must fit one phone line."
+  },
   "webPlayCheckButton": "Check my order",
   "@webPlayCheckButton": {
     "description": "Playable web round (/play/<slug>/): the one main button."
@@ -1196,6 +1200,10 @@
   "@webPlayCoastlineListLabel": {
     "description": "Playable web round (/play/<slug>/): screen-reader name of the board (Coastline round)."
   },
+  "webPlayCoastlineListLabelRevealed": "The right order, from longest coastline to shortest",
+  "@webPlayCoastlineListLabelRevealed": {
+    "description": "Playable web round (/play/<slug>/): screen-reader name of the board once the answer shows (Coastline round)."
+  },
   "webPlayCoastlineShareQuestion": "Coastline (km) — longest at the top",
   "@webPlayCoastlineShareQuestion": {
     "description": "Playable web round (/play/<slug>/): the question as it appears in the shared text (Coastline round)."
@@ -1219,6 +1227,10 @@
   "webPlayHighestPointListLabel": "Countries in your order, from highest point to lowest",
   "@webPlayHighestPointListLabel": {
     "description": "Playable web round (/play/<slug>/): screen-reader name of the board (HighestPoint round)."
+  },
+  "webPlayHighestPointListLabelRevealed": "The right order, from highest point to lowest",
+  "@webPlayHighestPointListLabelRevealed": {
+    "description": "Playable web round (/play/<slug>/): screen-reader name of the board once the answer shows (HighestPoint round)."
   },
   "webPlayHighestPointShareQuestion": "Highest point (m) — highest at the top",
   "@webPlayHighestPointShareQuestion": {
@@ -1244,6 +1256,10 @@
   "@webPlayLongestRiverListLabel": {
     "description": "Playable web round (/play/<slug>/): screen-reader name of the board (LongestRiver round)."
   },
+  "webPlayLongestRiverListLabelRevealed": "The right order, from longest river to shortest",
+  "@webPlayLongestRiverListLabelRevealed": {
+    "description": "Playable web round (/play/<slug>/): screen-reader name of the board once the answer shows (LongestRiver round)."
+  },
   "webPlayLongestRiverShareQuestion": "Longest river (km) — longest at the top",
   "@webPlayLongestRiverShareQuestion": {
     "description": "Playable web round (/play/<slug>/): the question as it appears in the shared text (LongestRiver round)."
@@ -1267,6 +1283,10 @@
   "webPlayPopulationListLabel": "Countries in your order, from most people to fewest",
   "@webPlayPopulationListLabel": {
     "description": "Playable web round (/play/<slug>/): screen-reader name of the board (Population round)."
+  },
+  "webPlayPopulationListLabelRevealed": "The right order, from most people to fewest",
+  "@webPlayPopulationListLabelRevealed": {
+    "description": "Playable web round (/play/<slug>/): screen-reader name of the board once the answer shows (Population round)."
   },
   "webPlayPopulationShareQuestion": "Population (people) — most people at the top",
   "@webPlayPopulationShareQuestion": {

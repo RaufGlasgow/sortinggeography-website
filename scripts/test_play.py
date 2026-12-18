@@ -102,7 +102,8 @@ OTHER_SOURCE = {"verification": {"result": "verified", "declared_source": "T 202
 ALLOWED_RULE = ("""if e.get("web_republish") != "allowed":""", "if False:")
 PARKED_RULE = ("""if e.get("parked") != "false":""", "if False:")
 VALUE_RULE = ("        if not is_value(v):\n", "        if False:\n")
-TIE_RULE = ("            if text in shown:", "            if False:")
+TIE_RULE = ("if v == w or shown == other]", "if False]")
+SHOWN_RULE = ("if v == w or shown == other]", "if v == w]")
 
 for label, case, denied, rule, says in [
     ("a forbidden measure", game("forbidden"), (), ALLOWED_RULE, "not 'allowed'"),
@@ -116,7 +117,10 @@ for label, case, denied, rule, says in [
     ("an unverified value", game(CC=UNVERIFIED), (),
      ("""elif (e.get("verified") or {}).get(iso) != "verified":""", "elif False:"), "not verified"),
     ("tied values", game(CC={"sort_value": 4}), (), TIE_RULE, "BB and CC tie"),
-    ("values that tie as shown", game(BB={"sort_value": 3.01}, CC={"sort_value": 3.04}), (), TIE_RULE, "BB and CC tie"),
+    ("values that tie as shown", game(BB={"sort_value": 3.01}, CC={"sort_value": 3.04}), (), SHOWN_RULE, "BB and CC tie"),
+    ("a whole number and the same number with a decimal point", game(BB={"sort_value": 10}, CC={"sort_value": 10.0}), (), TIE_RULE, "BB and CC tie"),
+    ("a whole number and one that reads the same", game(BB={"sort_value": 10}, CC={"sort_value": 10.04}), (), SHOWN_RULE, "BB and CC tie"),
+    ("just above and just below zero", game(BB={"sort_value": -0.04}, CC={"sort_value": 0.04}), (), SHOWN_RULE, "BB and CC tie"),
     ("values from two sources (only one credit fits)", game(CC=OTHER_SOURCE), (),
      ("""if len(e.get("sources") or []) != 1 or not e["sources"][0]:""", "if False:"), "one source"),
 ]:
@@ -128,6 +132,26 @@ ok("refused: a measure neither file knows", any("not 'allowed'" in g for g in re
 for label, case in [("an allowed measure from axes.yaml", game()), ("an allowed measure from fields.yaml", game(section="fields")),
                     ("a real 0", game(EE={"sort_value": 0}))]:
     ok(f"accepted: {label}", refusals(build_play, case) == [], refusals(build_play, case))
+
+# ---- the licence is named whenever one part of it asks for that -----------------------
+LICENCES = [("CC BY 4.0", True), ("CC BY 3.0 IGO (UN DESA) / CC BY 4.0 (WDI)", True),
+            ("CIA World Factbook: public domain / World Bank WDI: CC BY 4.0", True),
+            ("CC BY 4.0 (GeoNames) / public domain (Natural Earth)", True), ("CC0 (STORM) / CC BY 4.0 (JRC INFORM)", True),
+            ("Copernicus C3S Licence / CC BY 4.0 (WB CCKP)", True), ("some licence nobody has read", True),
+            ("CC0", False), ("public domain", False), ("CIA World Factbook: public domain", False)]
+
+
+def credit_problems(mod) -> list[str]:
+    return [lic for lic, named in LICENCES
+            if mod.credit({"sources": ["Maker 2024 edition, field `x`"], "licence": lic}) != (f"Maker ({lic})" if named else "Maker")]
+
+
+ok("the credit names the licence whenever any part asks for it", credit_problems(build_play) == [], credit_problems(build_play))
+ok("   and the old rule (starts with CC) is caught",
+   len(credit_problems(mutant('if asks_for_credit(e["licence"])', 'if e["licence"].startswith("CC ")'))) >= 3)
+ok("numbers in one round share their decimals",
+   [build_play.number(v, build_play.decimals_for({"A": 1177, "B": 252.8})) for v in (1177, 252.8)] == ["1,177.0", "252.8"]
+   and build_play.number(1177.0, build_play.decimals_for({"A": 1177.0, "B": 3})) == "1,177")
 
 # ---- the same rules on the saved manifest and pages (what CI sees) ------------------
 FIRST = build_play.load_rounds(ROOT)[0]["slug"]
