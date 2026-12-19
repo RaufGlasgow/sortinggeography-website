@@ -4063,6 +4063,7 @@ def _make_fixture_game_repo(
     roster_list: tuple[str, ...] = FIXTURE_COUNTRIES,
     empty_url_iso: str | None = None,
     parked_axes: tuple[str, ...] = (),
+    gate: str | None = "raise SystemExit(0)\n",
 ) -> pathlib.Path:
     """Create a minimal git game repo that exercises real build_sheets.build() and check_game()."""
     g = pathlib.Path(tempfile.mkdtemp(prefix="sg-s186-game-"))
@@ -4128,6 +4129,8 @@ def _make_fixture_game_repo(
         fp.write_text(content, encoding="utf-8")
 
     _write("pipeline/content/dataset.json", json.dumps(dataset))
+    if gate is not None:
+        _write("scripts/accuracy_gate.py", gate)
     _write("pipeline/content/version-log.json", json.dumps([{"version": "dataset-v1-fixture", "at": "2026-11-22"}]))
     _write("pipeline/roster/countries.json", json.dumps(roster))
     axes_yaml_lines = ["axes:"]
@@ -4182,6 +4185,7 @@ def sheet_game_fixture_case(
     mutate_built=None,
     countries_ref: str | None = None,
     parked_axes: tuple[str, ...] = (),
+    gate: str | None = "raise SystemExit(0)\n",
 ) -> None:
     """Exercise real build_sheets.build() and check_game() against a minimal fixture game repo."""
     # The fixture game has English only, so the site copy publishes no translated sheets
@@ -4192,7 +4196,7 @@ def sheet_game_fixture_case(
     facts["countries"] = len(FIXTURE_COUNTRIES)
     facts_p.write_text(json.dumps(facts, indent=2) + "\n", encoding="utf-8")
 
-    g = _make_fixture_game_repo(game_countries, pop_policy=pop_policy, parked_axes=parked_axes)
+    g = _make_fixture_game_repo(game_countries, pop_policy=pop_policy, parked_axes=parked_axes, gate=gate)
     g_clean = None
     all_problems: list[str] = []
     try:
@@ -4239,6 +4243,24 @@ sheet_game_fixture_case(
     list(FIXTURE_COUNTRIES),
     False,
 )
+# The game's own accuracy check decides whether the website may use a game version (19 Dec 2026).
+for _gate, _what, _says in (
+    ("raise SystemExit('REFUSED: Testland 1 was never compared')\n", "refuses", "Testland 1 was never compared"),
+    ("raise SystemExit(3)\n", "ends with another code", "ended with code 3"),
+    ("import a_module_that_is_not_there\n", "cannot run", "a_module_that_is_not_there"),
+    (None, "is missing", "has no accuracy check"),
+    ("import json; raise SystemExit(json.load(open('pipeline/content/dataset.json'))['version'])\n",
+     "reads that version's own files", "dataset-v1-fixture"),
+):
+    for _built in (False, True):
+        sheet_game_fixture_case(
+            f"fixture {'check_game()' if _built else 'build()'}: the game's accuracy check {_what}",
+            list(FIXTURE_COUNTRIES),
+            True,
+            must_match=_says,
+            check_built_with_mutated_game=_built,
+            gate=_gate,
+        )
 sheet_game_fixture_case(
     "fixture build(--countries-ref): extra country in kCountrySheetCountries raises SheetError",
     [*FIXTURE_COUNTRIES, "pt"],

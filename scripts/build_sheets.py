@@ -21,7 +21,8 @@ Modes:
     and flag SVGs; writes `countries/<iso>/index.html` (short),
     `countries/<iso>/all/index.html` (full), `images/flags/<iso>.svg`, and
     `src/sheets_manifest.json`. Refuses (exit 1) if any axis to be published is
-    not `web_republish: allowed` or is in `src/sheet_deny_axes.json`.
+    not `web_republish: allowed` or is in `src/sheet_deny_axes.json`, or if the
+    game's accuracy check refuses that version (`scripts/game_accuracy.py`).
   - Offline check (`--check`, used in CI): verifies both pages for every
     roster country against `src/sheets_manifest.json`, `src/facts.json`,
     `src/sheet_deny_axes.json`, and `sitemap.xml` (complete roster, allowed-only
@@ -56,6 +57,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 import build_launch  # noqa: E402
 import build_seo  # noqa: E402
+import game_accuracy  # noqa: E402
 import site_i18n  # noqa: E402
 
 SITE = "https://sortinggeography.com"
@@ -1583,6 +1585,9 @@ def parse_country_names_dart(text: str) -> dict[str, dict[str, str]]:
 
 def load_game_bundle(game: pathlib.Path, ref: str, deny_list: dict[str, str]) -> dict:
     require_ref(game, ref)
+    why = game_accuracy.refusal(game, ref)
+    if why is not None:
+        raise SheetError(f"{game} at {ref}: the game's facts are not proven, no country page may use them. {why}")
     required_paths = [
         "pipeline/content/dataset.json",
         "pipeline/content/version-log.json",
