@@ -5454,6 +5454,7 @@ def _check_sheets_i18n() -> None:
             "const Set<String> kCountrySheetLanguages = <String>{'en'};\n"
             "const Set<String> kCountrySheetCountries = <String>{'de', 'fr', 'il', 'jp'};\n",
         )
+        _w("scripts/accuracy_gate.py", "raise SystemExit(0)\n")
         for cmd in (["init", "-q", "-b", "main"], ["add", "-A"],
                     ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "fixture"]):
             subprocess.run(["git", "-C", str(g), *cmd], check=True)
