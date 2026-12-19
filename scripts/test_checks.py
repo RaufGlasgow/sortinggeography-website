@@ -3976,7 +3976,7 @@ def _check_board_float_noise_and_drc_build() -> None:
             },
             "facets": {"continent": {"CF": "Africa", "NE": "Africa", "MC": "Europe", "CD": "Africa", "AM": "Asia", "TJ": "Asia"}},
             "attributes": {"capital_lat": {}, "capital_lon": {}},
-            "field_sets": {"land_neighbours": {}, "time_zones": {}},
+            "field_sets": {"land_neighbours": {}, "time_zones": {i: ["UTC"] for i in ("CF", "NE", "MC", "CD", "AM", "TJ")}},
         },
         "version": "dataset-v1-tie",
         "vnum": 1,
@@ -4316,7 +4316,8 @@ def accuracy_command_lines_case():
                  ["--check", "--game=somewhere"], ["--check", "--ref=main"], ["--check", "somewhere"]):
         if build_sheets.main(argv) != 2:
             bad.append(f"build_sheets {argv}")
-    for argv in (["--game=/nowhere"], ["--check", "--game"], ["--check", "--ref", "main"], ["--chek"]):
+    for argv in (["--game=/nowhere"], ["--check", "--game"], ["--check", "--ref", "main"], ["--chek"],
+                 ["--game", str(ROOT), "--ref", ""]):
         run = subprocess.run([sys.executable, str(ROOT / "scripts/build_features.py"), *argv], capture_output=True, text=True)
         if run.returncode == 0:
             bad.append(f"build_features {argv}")
@@ -4344,6 +4345,51 @@ def accuracy_open_ocean_region_case():
 
 
 accuracy_open_ocean_region_case()
+
+
+# Built pages that are not what the checked game gives, one case per fact a reader sees at the top.
+for _what, _old, _new in (
+    ("capital", "<b>Capital 1</b>", "<b>Wrong 1</b>"),
+    ("region", "<span>Region</span><b>Europe</b>", "<span>Region</span><b>Asia</b>"),
+    ("time zones", "regions</span><b>1</b>", "regions</span><b>0</b>"),
+    ("borders", "<b>None (island)</b>", "<b>Testland 2</b>"),
+    ("breadcrumb", "&rsaquo; Europe</p>", "&rsaquo; Asia</p>"),
+    ("map", "<svg ", "<svg data-old "),
+):
+    for _page in ("countries/au/index.html", "countries/au/all/index.html"):
+        def _stale(root, page=_page, old=_old, new=_new):
+            p = root / page
+            text = p.read_text(encoding="utf-8")
+            assert old in text, (page, old)
+            p.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+        sheet_game_fixture_case(
+            f"accuracy: an old {_what} on {_page} stops the deploy",
+            list(FIXTURE_COUNTRIES),
+            True,
+            mutate_built=_stale,
+            must_match=f"{_page}: not what a build from",
+        )
+
+
+@_solo_case("accuracy: a country without time zones is refused, never shown as 0")
+def accuracy_no_time_zones_case():
+    bad = []
+    for zones in ({}, {"XX": []}, None):
+        bundle = _make_edge_bundle()
+        bundle["dataset"]["field_sets"]["time_zones"] = zones
+        try:
+            build_sheets.compute_sheet_expectation(bundle, "xx")
+            bad.append(repr(zones))
+        except build_sheets.SheetError as e:
+            if "no time zones" not in str(e):
+                bad.append(str(e))
+    print(f"{'FAIL' if bad else 'ok  '} accuracy a country without time zones is refused, never shown as 0 {bad or ''}")
+    if bad:
+        failures.append(f"accuracy: no time zones {bad}")
+
+
+accuracy_no_time_zones_case()
 sheet_game_fixture_case(
     "fixture build(--countries-ref): extra country in kCountrySheetCountries raises SheetError",
     [*FIXTURE_COUNTRIES, "pt"],

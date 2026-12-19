@@ -2256,7 +2256,9 @@ def compute_sheet_expectation(
         else s["sheetBordersNoneIsland"]
     )
     border_names_exp = _exp_en(border_names)
-    tz_count = len(ds["field_sets"].get("time_zones", {}).get(iso) or [])
+    tz_count = len((ds["field_sets"].get("time_zones") or {}).get(iso) or [])
+    if not tz_count:  # no country has none: the data is missing, and a 0 would be a false fact
+        raise SheetError(f"{iso}: no time zones in the game's data")
 
     capital_label = app_arb.get("countryCardCapital", "Capital")
     region_label = s["sheetMetaRegion"]
@@ -4412,6 +4414,36 @@ def check(
     return bad
 
 
+def _render_both(
+    bundle: dict, iso: str, root: pathlib.Path, out_dir: pathlib.Path | None, lang: str,
+    served_langs: list[str], lang_ctx: dict,
+) -> tuple[tuple, tuple, int]:
+    """The short and the full page as build() writes them; check_game() compares the files with the same text."""
+    extra = 0 if lang == "en" else 1
+
+    def page(layout: str, depth: int, count: int | None) -> tuple:
+        return render_sheet(
+            bundle, iso, root, layout=layout, full_fact_count=count,
+            site_root=_asset_prefix_for(root, out_dir, base_depth=depth + extra),
+            lang_root=_asset_prefix_for(root, out_dir, base_depth=depth),
+            lang=lang, served_langs=served_langs, lang_ctx=lang_ctx,
+        )
+
+    full = page("full", 3, None)
+    count = sum(1 for v in full[1]["values"].values() if not v["nodata"])
+    return page("short", 2, count), full, count
+
+
+def _not_as_built(rel: str, got: str, want: str, ref: str) -> list[str]:
+    """Every fact on the page at once (top bar, breadcrumb, map, description): the file must be what a build gives."""
+    if got == want:
+        return []
+    a, b = (re.split(r"(?=<)", t) for t in (got, want))
+    i = next((n for n, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    x, y = ("".join(t[i:i + 1]).strip()[:120] for t in (a, b))
+    return [f"{rel}: not what a build from {ref} gives; build the country pages again (page has {x!r}, the game gives {y!r})"]
+
+
 def _spec_to_want_entry(spec: dict) -> dict:
     return {
         "shown_axes": spec["shown_axes"],
@@ -4506,8 +4538,14 @@ def check_game(
         s = lang_ctx["site_strings"]
         lang_folder = site_i18n.folder(lang)
         for iso in roster:
-            full_spec = compute_sheet_expectation(bundle, iso, layout="full", lang=lang, lang_ctx=lang_ctx)
-            short_spec = compute_sheet_expectation(bundle, iso, layout="short", lang=lang, lang_ctx=lang_ctx)
+            try:
+                full_spec = compute_sheet_expectation(bundle, iso, layout="full", lang=lang, lang_ctx=lang_ctx)
+                short_spec = compute_sheet_expectation(bundle, iso, layout="short", lang=lang, lang_ctx=lang_ctx)
+                (short_html, *_), (full_html, *_), _count = _render_both(
+                    bundle, iso, root, out_dir if is_custom_out else None, lang, served_langs, lang_ctx)
+            except SheetError as e:
+                bad.append(f"{lang_folder}countries/{iso}: {e}")
+                continue
             cname = full_spec["cname"]
             full_count = sum(1 for card in full_spec["cards"].values() if not card["nodata"])
 
@@ -4516,7 +4554,9 @@ def check_game(
             if not p_full.is_file():
                 bad.append(f"{rel_full}: missing")
             else:
-                parsed_full = _parse_sheet_html(p_full.read_text(encoding="utf-8"))
+                got_full = p_full.read_text(encoding="utf-8")
+                bad += _not_as_built(rel_full, got_full, full_html, ref)
+                parsed_full = _parse_sheet_html(got_full)
                 bad += _check_single_page(
                     rel_full,
                     sheet_page_url(lang, iso, "full"),
@@ -4543,7 +4583,9 @@ def check_game(
             if not p_short.is_file():
                 bad.append(f"{rel_short}: missing")
             else:
-                parsed_short = _parse_sheet_html(p_short.read_text(encoding="utf-8"))
+                got_short = p_short.read_text(encoding="utf-8")
+                bad += _not_as_built(rel_short, got_short, short_html, ref)
+                parsed_short = _parse_sheet_html(got_short)
                 bad += _check_single_page(
                     rel_short,
                     sheet_page_url(lang, iso, "short"),
@@ -4648,9 +4690,6 @@ def build(
             lang_ctx = build_lang_context(bundle, lang, root)
         except SystemExit as e:
             raise SheetError(str(e))
-        extra_depth = 0 if lang == "en" else 1
-        short_site_root = _asset_prefix_for(root, out_dir if is_custom_out else None, base_depth=2 + extra_depth)
-        full_site_root = _asset_prefix_for(root, out_dir if is_custom_out else None, base_depth=3 + extra_depth)
         short_lang_root = _asset_prefix_for(root, out_dir if is_custom_out else None, base_depth=2)
         full_lang_root = _asset_prefix_for(root, out_dir if is_custom_out else None, base_depth=3)
 
@@ -4662,18 +4701,8 @@ def build(
         tz_label = lang_ctx["app_arb"].get("sortAxisTimeZonesUnits", "Time-zone regions")
 
         for iso in countries:
-            full_html, full_entry, full_flags, cname = render_sheet(
-                bundle, iso, root, layout="full",
-                site_root=full_site_root, lang_root=full_lang_root,
-                lang=lang, served_langs=served_langs, lang_ctx=lang_ctx,
-            )
-            full_fact_count = sum(1 for v in full_entry["values"].values() if not v["nodata"])
-            short_html, short_entry, short_flags, _ = render_sheet(
-                bundle, iso, root, layout="short",
-                site_root=short_site_root, lang_root=short_lang_root,
-                full_fact_count=full_fact_count,
-                lang=lang, served_langs=served_langs, lang_ctx=lang_ctx,
-            )
+            (short_html, short_entry, short_flags, _), (full_html, full_entry, full_flags, cname), full_fact_count = _render_both(
+                bundle, iso, root, out_dir if is_custom_out else None, lang, served_langs, lang_ctx)
             short_pages_out[iso] = short_html
             full_pages_out[iso] = full_html
             manifest_countries[iso] = {

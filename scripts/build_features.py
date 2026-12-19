@@ -895,8 +895,10 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.ref is not None and args.game is None:
         parser.error("--ref needs --game")
+    if args.ref is not None and not args.ref.strip():
+        parser.error("--ref is empty")  # an unset $GAME_REF must not become origin/main
     if args.game is not None:
-        game, ref = args.game, args.ref or "origin/main"
+        game, ref = args.game, "origin/main" if args.ref is None else args.ref
         try:
             ref = game_accuracy.proven(game, ref)  # the home and press pages show game numbers
         except game_accuracy.NotProven as e:
