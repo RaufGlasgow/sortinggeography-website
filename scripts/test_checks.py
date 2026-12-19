@@ -4312,15 +4312,38 @@ def accuracy_command_lines_case():
             shutil.rmtree(g)
     if build_credits.main(["build_credits.py", "dataset.json"]) != 2:
         bad.append("credits from a loose file")
-    for argv in (["--check", "--game"], ["--check", "--game", ""], ["--check", "--game", "--ref", "main"], ["--check", "--ref"]):
+    for argv in (["--check", "--game"], ["--check", "--game", ""], ["--check", "--game", "--ref", "main"], ["--check", "--ref"],
+                 ["--check", "--game=somewhere"], ["--check", "--ref=main"], ["--check", "somewhere"]):
         if build_sheets.main(argv) != 2:
             bad.append(f"build_sheets {argv}")
+    for argv in (["--game=/nowhere"], ["--check", "--game"], ["--check", "--ref", "main"], ["--chek"]):
+        run = subprocess.run([sys.executable, str(ROOT / "scripts/build_features.py"), *argv], capture_output=True, text=True)
+        if run.returncode == 0:
+            bad.append(f"build_features {argv}")
     print(f"{'FAIL' if bad else 'ok  '} accuracy credits page and options without a value {bad or ''}")
     if bad:
         failures.append(f"accuracy: {bad}")
 
 
 accuracy_command_lines_case()
+
+
+@_solo_case("accuracy: English pages show the checked region for open-ocean countries")
+def accuracy_open_ocean_region_case():
+    ds = {"facets": {"continent": {"MU": build_sheets.OPEN_OCEAN_CONTINENT, "FR": "Europe"}, "un_region": {"MU": "Africa"}}}
+    ok = [build_sheets._localized_continent(ds, i, "en", {}) for i in ("MU", "FR")] == ["Africa", "Europe"]
+    ds["facets"]["un_region"] = {}
+    try:
+        build_sheets._localized_continent(ds, "MU", "en", {})
+        ok = False
+    except build_sheets.SheetError:
+        pass
+    print(f"{'ok  ' if ok else 'FAIL'} accuracy English pages show the checked region for open-ocean countries")
+    if not ok:
+        failures.append("accuracy: open-ocean region")
+
+
+accuracy_open_ocean_region_case()
 sheet_game_fixture_case(
     "fixture build(--countries-ref): extra country in kCountrySheetCountries raises SheetError",
     [*FIXTURE_COUNTRIES, "pt"],

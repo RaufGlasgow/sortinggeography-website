@@ -44,6 +44,7 @@ this public repo's CI (the game repo is private), so it is a deploy step
 """
 from __future__ import annotations
 
+import argparse
 import html
 import json
 import pathlib
@@ -887,13 +888,15 @@ def build(root: pathlib.Path = ROOT) -> None:
 
 
 if __name__ == "__main__":
-    args = sys.argv[1:]
-    if "--game" in args:
-        i = args.index("--game")
-        if i + 1 >= len(args):
-            raise SystemExit("--game needs the game repo's path")
-        game = pathlib.Path(args[i + 1])
-        ref = args[args.index("--ref") + 1] if "--ref" in args else "origin/main"
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--game", type=pathlib.Path)
+    parser.add_argument("--ref")
+    args = parser.parse_args()
+    if args.ref is not None and args.game is None:
+        parser.error("--ref needs --game")
+    if args.game is not None:
+        game, ref = args.game, args.ref or "origin/main"
         try:
             ref = game_accuracy.proven(game, ref)  # the home and press pages show game numbers
         except game_accuracy.NotProven as e:
@@ -907,7 +910,7 @@ if __name__ == "__main__":
                 print("  " + b)
             sys.exit(1)
         print(f"ok   pages match the game at {ref}: {real}")
-    elif "--check" in args:
+    elif args.check:
         problems = check()
         if problems:
             print("feature check FAILED (Story 18.9 F3: the pages describe main as it is):")

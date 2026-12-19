@@ -2156,11 +2156,13 @@ def neighbour_name(
 
 def _localized_continent(ds: dict, iso: str, lang: str, app_arb: dict[str, str]) -> str:
     continent = ds["facets"]["continent"][iso]
-    if lang == "en":
-        return continent
     region_en = continent
-    if region_en == OPEN_OCEAN_CONTINENT:
-        region_en = (ds["facets"].get("un_region") or {}).get(iso) or region_en
+    if region_en == OPEN_OCEAN_CONTINENT:  # the game checks the UN's region for these, in every language
+        region_en = (ds["facets"].get("un_region") or {}).get(iso)
+        if not region_en:
+            raise SheetError(f"{iso}: no UN region for a country with continent {continent!r}")
+    if lang == "en":
+        return region_en
     arb_key = REGION_ARB_KEYS.get(region_en)
     if not arb_key or arb_key not in app_arb:
         raise SheetError(f"{lang}: missing region translation for {region_en!r} (key {arb_key!r})")
@@ -4837,6 +4839,13 @@ def main(argv: list[str]) -> int:
     for opt in ("--game", "--ref", "--countries-ref", "--out"):
         if opt in argv and (argv[-1] == opt or not argv[argv.index(opt) + 1] or argv[argv.index(opt) + 1].startswith("--")):
             print(f"{opt} needs a value", file=sys.stderr)  # never fall back to the check without the game
+            return 2
+    words = iter(argv)
+    for word in words:
+        if word in ("--game", "--ref", "--countries-ref", "--out"):
+            next(words)
+        elif word != "--check":
+            print(f"unknown option {word}", file=sys.stderr)  # --game=PATH would skip the game's check
             return 2
     check_mode = "--check" in argv
     game = pathlib.Path(argv[argv.index("--game") + 1]) if "--game" in argv and argv.index("--game") + 1 < len(argv) else None
