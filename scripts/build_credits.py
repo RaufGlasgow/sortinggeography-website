@@ -9,15 +9,21 @@ Attribution is not optional politeness here: World Bank WDI, Our World in Data
 and GeoNames all ship under CC BY, which REQUIRES credit. An app-store release
 without this page is a licence breach.
 
-    python3 scripts/build_credits.py path/to/dataset.json
+    python3 scripts/build_credits.py --game ../Sorting-Geography [--ref origin/main]
+
+Only a game version whose own accuracy check passes may be read (scripts/game_accuracy.py).
 """
 from __future__ import annotations
 
 import html
 import json
+import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import game_accuracy  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "credits.html"
 
@@ -162,10 +168,18 @@ TEMPLATE = """<!doctype html>
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) < 2:
-        print("usage: build_credits.py <dataset.json>", file=sys.stderr)
+    args = dict(zip(argv[1::2], argv[2::2]))
+    if len(argv) % 2 == 0 or "--game" not in args or set(args) - {"--game", "--ref"}:
+        print("usage: build_credits.py --game PATH [--ref REF]", file=sys.stderr)
         return 2
-    data = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
+    try:
+        commit = game_accuracy.proven(Path(args["--game"]), args.get("--ref", "origin/main"))
+    except game_accuracy.NotProven as e:
+        print(f"build_credits FAILED: {e}", file=sys.stderr)
+        return 1
+    data = json.loads(subprocess.run(
+        ["git", "-C", args["--game"], "show", f"{commit}:pipeline/content/dataset.json"],
+        capture_output=True, check=True).stdout)
     axis_sources = collect(data)
     if not axis_sources:
         print("no verification receipts found — refusing to write a page "

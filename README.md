@@ -38,7 +38,7 @@ Nothing in this repo comes from the game repo except one generated file — see 
 the app actually ships:
 
 ```sh
-python3 scripts/build_credits.py ../Sorting-Geography/pipeline/content/dataset.json
+python3 scripts/build_credits.py --game ../Sorting-Geography
 ```
 
 Re-run it whenever the dataset version moves. This page is not decoration: World Bank

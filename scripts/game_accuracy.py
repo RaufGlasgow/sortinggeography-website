@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import functools
 import io
-import os
 import pathlib
 import subprocess
 import sys
@@ -38,14 +37,11 @@ def _refusal(game: pathlib.Path, commit: str) -> str | None:
     tar = _git(game, "archive", "--format=tar", commit, "--", *there)
     if tar is None:
         return "the game's files could not be unpacked"
-    venv = game / "pipeline/.venv/bin/python"  # has the packages the check needs
-    python = str(venv) if venv.exists() else sys.executable
     with tempfile.TemporaryDirectory(prefix="sg-accuracy-") as tmp:
         with tarfile.open(fileobj=io.BytesIO(tar)) as t:
             t.extractall(tmp, filter="data")
-        env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
-        try:
-            r = subprocess.run([python, GATE], cwd=tmp, env=env, capture_output=True, text=True, timeout=MAX_SECONDS)
+        try:  # -I: only the unpacked files and Python itself, nothing from this computer's setup
+            r = subprocess.run([sys.executable, "-I", GATE], cwd=tmp, capture_output=True, text=True, timeout=MAX_SECONDS)
         except (OSError, subprocess.TimeoutExpired) as e:
             return f"the accuracy check could not run ({type(e).__name__})"
     if r.returncode == 0:
@@ -53,12 +49,20 @@ def _refusal(game: pathlib.Path, commit: str) -> str | None:
     return (r.stderr or r.stdout).strip().removeprefix("REFUSED: ") or f"the accuracy check ended with code {r.returncode}"
 
 
-def refusal(game: pathlib.Path, ref: str) -> str | None:
-    """None if the website may use this game version, else the reason in plain words."""
-    commit = _git(game, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
-    if commit is None:
-        return f"{game}: not a git repo with a commit at {ref!r}"
-    return _refusal(game.resolve(), commit.decode().strip())
+class NotProven(Exception):
+    """The website may not use this game version; the text says why in plain words."""
+
+
+def proven(game: pathlib.Path, ref: str) -> str:
+    """The exact commit that was checked. Read the game only at this commit: `ref` may move meanwhile."""
+    found = _git(game, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+    if found is None:
+        raise NotProven(f"{game}: not a git repo with a commit at {ref!r}")
+    commit = found.decode().strip()
+    why = _refusal(game.resolve(), commit)
+    if why is not None:
+        raise NotProven(f"{game} at {ref}: the game's facts are not proven, no page may use them. {why}")
+    return commit
 
 
 def main(argv: list[str]) -> int:
@@ -66,10 +70,13 @@ def main(argv: list[str]) -> int:
     if len(argv) % 2 or "--game" not in args or set(args) - {"--game", "--ref"}:
         print(__doc__, file=sys.stderr)
         return 2
-    why = refusal(pathlib.Path(args["--game"]), args.get("--ref", "origin/main"))
-    print(f"REFUSED: {why}" if why else "ok: every game fact is confirmed by a second source",
-          file=sys.stderr if why else sys.stdout)
-    return 1 if why else 0
+    try:
+        commit = proven(pathlib.Path(args["--game"]), args.get("--ref", "origin/main"))
+    except NotProven as e:
+        print(f"REFUSED: {e}", file=sys.stderr)
+        return 1
+    print(f"ok: every game fact is confirmed by a second source at {commit}")
+    return 0
 
 
 if __name__ == "__main__":

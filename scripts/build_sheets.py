@@ -1584,10 +1584,10 @@ def parse_country_names_dart(text: str) -> dict[str, dict[str, str]]:
 
 
 def load_game_bundle(game: pathlib.Path, ref: str, deny_list: dict[str, str]) -> dict:
-    require_ref(game, ref)
-    why = game_accuracy.refusal(game, ref)
-    if why is not None:
-        raise SheetError(f"{game} at {ref}: the game's facts are not proven, no country page may use them. {why}")
+    try:
+        ref = game_accuracy.proven(game, ref)  # from here on the checked commit, also in the bundle
+    except game_accuracy.NotProven as e:
+        raise SheetError(str(e)) from e
     required_paths = [
         "pipeline/content/dataset.json",
         "pipeline/content/version-log.json",
@@ -4439,6 +4439,7 @@ def check_game(
     try:
         deny_list = load_deny_list(root)
         bundle = load_game_bundle(game, ref, deny_list)
+        ref = bundle["ref"]
         roster = roster_countries(bundle)
     except SheetError as e:
         return [str(e)]
@@ -4587,6 +4588,7 @@ def build(
 ) -> None:
     deny_list = load_deny_list(root)
     bundle = load_game_bundle(game, ref, deny_list)
+    ref = bundle["ref"]
     countries = roster_countries(bundle)
 
     if countries_ref is not None:
@@ -4832,6 +4834,10 @@ def _manifest_country_count(root: pathlib.Path, out_dir: pathlib.Path | None) ->
 
 
 def main(argv: list[str]) -> int:
+    for opt in ("--game", "--ref", "--countries-ref", "--out"):
+        if opt in argv and (argv[-1] == opt or not argv[argv.index(opt) + 1] or argv[argv.index(opt) + 1].startswith("--")):
+            print(f"{opt} needs a value", file=sys.stderr)  # never fall back to the check without the game
+            return 2
     check_mode = "--check" in argv
     game = pathlib.Path(argv[argv.index("--game") + 1]) if "--game" in argv and argv.index("--game") + 1 < len(argv) else None
     ref = argv[argv.index("--ref") + 1] if "--ref" in argv and argv.index("--ref") + 1 < len(argv) else "origin/main"

@@ -36,6 +36,7 @@ import build_sheets  # noqa: E402
 import build_credits  # noqa: E402
 import site_i18n  # noqa: E402
 import build_features  # noqa: E402
+import game_accuracy  # noqa: E402
 import check_comments  # noqa: E402
 import check_wrangler_pin  # noqa: E402
 import json  # noqa: E402
@@ -820,7 +821,7 @@ EXAMPLE_COASTLINE_KM = {"CA": 202080, "ID": 54716, "JP": 29751, "NO": 25148, "CL
 EXAMPLE_COASTLINE_PER_AREA = {"CA": 22993.16, "ID": 28911.17, "JP": 81605.89, "NO": 69036.70, "CL": 8662.80}
 
 
-def matching_game(package: str = build_features.PACKAGE) -> pathlib.Path:
+def matching_game(package: str = build_features.PACKAGE, gate: str | None = "raise SystemExit(0)\n") -> pathlib.Path:
     flags = build_features.load_flags(ROOT)
     g = fake_game(flags["unlock"], flags["analytics"], flags["analytics_switch"], flags["age_screen"],
                   flags["reminders"])
@@ -837,6 +838,9 @@ def matching_game(package: str = build_features.PACKAGE) -> pathlib.Path:
     (g / "packages/sort_platform/lib/src/l10n/shipped_locales.gen.dart").write_text(
         "const List<String> kShippedLocaleTags = <String>[\n"
         + "".join(f"  '{t}',\n" for t in facts["languages"]) + "];\n")
+    if gate is not None:
+        (g / "scripts").mkdir()
+        (g / "scripts/accuracy_gate.py").write_text(gate)
     (g / "app/android/app").mkdir(parents=True)
     (g / "app/android/app/build.gradle.kts").write_text(
         f'android {{\n    defaultConfig {{\n        applicationId = "{package}"\n    }}\n}}\n')
@@ -853,8 +857,8 @@ def matching_game(package: str = build_features.PACKAGE) -> pathlib.Path:
 
 
 @_named_case("deploy")
-def deploy_case(name, mutate, expect_red, package=build_features.PACKAGE, links=True):
-    root, g = copy_site(), matching_game(package)
+def deploy_case(name, mutate, expect_red, package=build_features.PACKAGE, links=True, **game):
+    root, g = copy_site(), matching_game(package, **game)
     try:
         if links:
             fill_tester_links(root)
@@ -895,6 +899,8 @@ deploy_case("--game with one tester link set, the other still open", lambda r: s
 deploy_case("--game with both links set and a placeholder put back in the page", lambda r: edit(
     r, "testers/index.html", "Become a tester</h1>", "Become a tester</h1><p><span class=\"todo\">x</span></p>"), True)
 deploy_case("--game when the game's applicationId differs", lambda r: None, True, package="com.example.other")
+deploy_case("--game when the game's accuracy check refuses", lambda r: None, True, gate="raise SystemExit('REFUSED')\n")
+deploy_case("--game when the game has no accuracy check", lambda r: None, True, gate=None)
 
 
 @_named_case("facts")
@@ -4261,6 +4267,60 @@ for _gate, _what, _says in (
             check_built_with_mutated_game=_built,
             gate=_gate,
         )
+
+
+@_solo_case("accuracy: the commit that was checked is the commit that is read")
+def accuracy_moved_ref_case():
+    g = _make_fixture_game_repo(list(FIXTURE_COUNTRIES))
+    old = subprocess.run(["git", "-C", str(g), "rev-parse", "main"], capture_output=True, text=True, check=True).stdout.strip()
+    real = game_accuracy._refusal
+
+    def moves_main(game, commit):
+        csv_file = g / "pipeline/sources/geonames/capital_name.csv"
+        csv_file.write_text(csv_file.read_text().replace("Capital 1", "Wrong 1"))
+        subprocess.run(["git", "-C", str(g), "-c", "user.name=t", "-c", "user.email=t@t",
+                        "commit", "-q", "-am", "moved"], check=True)
+        return None
+
+    game_accuracy._refusal = moves_main
+    try:
+        bundle = build_sheets.load_game_bundle(g, "main", {})
+    finally:
+        game_accuracy._refusal = real
+        shutil.rmtree(g)
+    ok = bundle["ref"] == old and "Wrong 1" not in bundle["capitals"].values()
+    print(f"{'ok  ' if ok else 'FAIL'} accuracy the commit that was checked is the commit that is read")
+    if not ok:
+        failures.append("accuracy: moved ref")
+
+
+accuracy_moved_ref_case()
+
+
+@_solo_case("accuracy: credits page and options without a value")
+def accuracy_command_lines_case():
+    bad = []
+    for gate, want in (("raise SystemExit(0)\n", 0), ("raise SystemExit('REFUSED')\n", 1), (None, 1)):
+        g = _make_fixture_game_repo(list(FIXTURE_COUNTRIES), gate=gate)
+        out, build_credits.OUT = build_credits.OUT, g / "credits.html"
+        try:
+            got = build_credits.main(["build_credits.py", "--game", str(g), "--ref", "main"])
+            if got != want or build_credits.OUT.exists() != (want == 0):
+                bad.append(f"credits with gate {gate!r}: {got}")
+        finally:
+            build_credits.OUT = out
+            shutil.rmtree(g)
+    if build_credits.main(["build_credits.py", "dataset.json"]) != 2:
+        bad.append("credits from a loose file")
+    for argv in (["--check", "--game"], ["--check", "--game", ""], ["--check", "--game", "--ref", "main"], ["--check", "--ref"]):
+        if build_sheets.main(argv) != 2:
+            bad.append(f"build_sheets {argv}")
+    print(f"{'FAIL' if bad else 'ok  '} accuracy credits page and options without a value {bad or ''}")
+    if bad:
+        failures.append(f"accuracy: {bad}")
+
+
+accuracy_command_lines_case()
 sheet_game_fixture_case(
     "fixture build(--countries-ref): extra country in kCountrySheetCountries raises SheetError",
     [*FIXTURE_COUNTRIES, "pt"],

@@ -52,6 +52,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import game_accuracy  # noqa: E402
 import site_i18n  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -893,6 +894,10 @@ if __name__ == "__main__":
             raise SystemExit("--game needs the game repo's path")
         game = pathlib.Path(args[i + 1])
         ref = args[args.index("--ref") + 1] if "--ref" in args else "origin/main"
+        try:
+            ref = game_accuracy.proven(game, ref)  # the home and press pages show game numbers
+        except game_accuracy.NotProven as e:
+            raise SystemExit(f"feature check FAILED: {e}")
         real = game_features(game, ref)
         problems = (compare(load_flags(), real) + compare_facts(load_facts(), game_facts(game, ref))
                     + compare_package(game, ref) + compare_switch_labels(game, ref) + check() + todos())
