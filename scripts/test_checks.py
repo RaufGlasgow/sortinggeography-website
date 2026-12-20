@@ -5601,6 +5601,69 @@ def _check_sheets_i18n() -> None:
 
 _check_sheets_i18n()
 
+
+# ---- the country-sheet caches follow the rules, not only the page text -------------
+# build_sheets keeps parsed pages and abbreviation answers between checks (the same
+# 3,120 pages are checked again in many cases). Each answer depends on the page text
+# AND on module values: a rule changed between two checks of the same text must give
+# the fresh answer, never the one kept from before. Added after the 504 cases above,
+# so their order (and the CI shard each one runs in) is unchanged.
+@_solo_case("sheet186: cache: abbreviation rule changed between two checks of the same page")
+def _check_abbreviation_cache_follows_rules() -> None:
+    text = (ROOT / "countries/us/index.html").read_text(encoding="utf-8")
+    rel = "countries/us/index.html"
+    i = next(n for n, (short, _f, _m) in enumerate(build_sheets.ABBREVIATIONS) if short == "GDP")
+    saved = build_sheets.ABBREVIATIONS[i]
+    try:
+        before = build_sheets._check_page_abbreviations(rel, build_sheets._parse_sheet_html(text))
+        build_sheets.ABBREVIATIONS[i] = (saved[0], saved[1], "always")   # GDP must now always be spelled out
+        after = build_sheets._check_page_abbreviations(rel, build_sheets._parse_sheet_html(text))
+    finally:
+        build_sheets.ABBREVIATIONS[i] = saved
+    restored = build_sheets._check_page_abbreviations(rel, build_sheets._parse_sheet_html(text))
+    want = f"{rel}: unexpanded abbreviation 'GDP' (spell out as 'gross domestic product')"
+    ok = not before and want in after and not restored
+    extra = "" if ok else f"  <- before={before!r} after={after!r} restored={restored!r}"
+    print(f"{'ok  ' if ok else 'FAIL'} sheet186 {'red  ' if want in after else 'green'} "
+          f"cache: GDP made 'always' between two checks of the same US page goes red, green again once restored{extra}")
+    if not ok:
+        failures.append("sheet186: cache: abbreviation rule changed between two checks of the same page")
+
+
+@_solo_case("sheet186: cache: parser value (SITE) changed between two parses of the same page")
+def _check_parse_cache_follows_parser_values() -> None:
+    text = (ROOT / "countries/us/index.html").read_text(encoding="utf-8")
+
+    def fresh() -> dict:
+        # The same parse with no cache at all.
+        p = build_sheets._SheetHTMLParser()
+        p.feed(text)
+        p.close()
+        return p.__dict__
+
+    saved = build_sheets.SITE
+    try:
+        before = build_sheets._parse_sheet_html(text).external_resources
+        build_sheets.SITE = "https://example.invalid"   # every hreflang link is now off-site
+        after = build_sheets._parse_sheet_html(text).__dict__
+        want = fresh()
+    finally:
+        build_sheets.SITE = saved
+    restored = build_sheets._parse_sheet_html(text).external_resources
+    ok = (not before and after == want and bool(want["external_resources"])
+          and restored == before)
+    extra = "" if ok else (f"  <- before={before[:2]!r} after={after['external_resources'][:2]!r} "
+                           f"fresh={want['external_resources'][:2]!r} restored={restored[:2]!r}")
+    print(f"{'ok  ' if ok else 'FAIL'} sheet186 {'red  ' if after['external_resources'] else 'green'} "
+          f"cache: SITE changed between two parses of the same US page gives the fresh parse "
+          f"(hreflang links off-site), the old one once restored{extra}")
+    if not ok:
+        failures.append("sheet186: cache: parser value (SITE) changed between two parses of the same page")
+
+
+_check_abbreviation_cache_follows_rules()
+_check_parse_cache_follows_parser_values()
+
 def read_failed(failed_file: pathlib.Path) -> list[str]:
     if not failed_file.is_file():
         return []
