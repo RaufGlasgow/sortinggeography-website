@@ -39,12 +39,14 @@ from collections.abc import Collection
 import csv
 import datetime
 import functools
+import hashlib
 import html
 from html.parser import HTMLParser
 import io
 import json
 import math
 import pathlib
+import pickle
 import re
 import shutil
 import subprocess
@@ -3331,11 +3333,106 @@ class _SheetHTMLParser(HTMLParser):
         return _fold("".join(self._how_parts))
 
 
-@functools.lru_cache(maxsize=512)
+def _module_names_read(*objs: object) -> tuple[str, ...]:
+    """Every name of this module that the code of `objs` reads: their own code, nested
+    functions and comprehensions, class methods and properties, and any function of this
+    module they call, followed through. Worked out from the code itself, so a value added
+    to the parser or the abbreviation scan later is in its cache key without anyone
+    having to remember it."""
+    names: set[str] = set()
+    seen: set[int] = set()
+    g = globals()
+
+    def walk(obj: object) -> None:
+        if id(obj) in seen:
+            return
+        seen.add(id(obj))
+        if hasattr(obj, "__wrapped__"):
+            walk(obj.__wrapped__)
+            return
+        if isinstance(obj, type):
+            for v in vars(obj).values():
+                walk(v)
+            return
+        if isinstance(obj, property):
+            for f in (obj.fget, obj.fset, obj.fdel):
+                if f is not None:
+                    walk(f)
+            return
+        code = getattr(obj, "__code__", None) if not hasattr(obj, "co_names") else obj
+        if code is None:
+            return
+        if getattr(obj, "__module__", __name__) not in (__name__, None) and code is not obj:
+            return  # another module's function: not ours to follow
+        for n in code.co_names:
+            if n in g:
+                names.add(n)
+                if getattr(g[n], "__module__", None) == __name__ and callable(g[n]):
+                    walk(g[n])
+        for c in code.co_consts:
+            if hasattr(c, "co_names"):
+                walk(c)
+
+    for o in objs:
+        walk(o)
+    return tuple(sorted(names))
+
+
+def _frozen(v: object) -> object:
+    """A hashable stand-in for a module value as it is right now (lists and dicts are
+    copied, so changing one in place changes the key too)."""
+    if isinstance(v, dict):
+        return ("dict", tuple((_frozen(k), _frozen(x)) for k, x in v.items()))
+    if isinstance(v, (list, tuple)):
+        return (type(v).__name__, tuple(_frozen(x) for x in v))
+    if isinstance(v, (set, frozenset)):
+        return (type(v).__name__, frozenset(_frozen(x) for x in v))
+    try:
+        hash(v)
+    except TypeError:
+        return ("repr", repr(v))
+    return v
+
+
+def _module_values(names: tuple[str, ...]) -> tuple[object, ...]:
+    g = globals()
+    return tuple(_frozen(g.get(n)) for n in names)
+
+
+# Parsed pages, keyed by a digest of the exact page text AND the current value of every
+# module name the parser reads (SITE, VOID_TAGS, MAX_FIXED_WIDTH_PX, the regexes, the
+# parser class and helpers themselves ...). The site has 3,120 country pages
+# (195 x short/full x 8 languages) and parsing is most of what a check costs; the
+# mutation tests (scripts/test_checks.py) check copies of the same unchanged pages again
+# for every case. A page whose text changed in any way, or a parser rule that changed,
+# gives a different key and the page is parsed afresh, so the check is unchanged.
+_PARSE_CACHE: dict[tuple[bytes, tuple[object, ...]], bytes] = {}
+
+
+@functools.cache
+def _parser_names() -> tuple[str, ...]:
+    # Worked out on first use, once the whole module is loaded (some values the parser
+    # reads, such as MAX_FIXED_WIDTH_PX, are defined further down this file).
+    return _module_names_read(_SheetHTMLParser)
+
+
+def _parser_rules() -> tuple[object, ...]:
+    # The module values the parser reads, plus its own methods (a method swapped on the
+    # class changes the key too).
+    return (_module_values(_parser_names()), _frozen(dict(vars(_SheetHTMLParser))))
+
+
 def _parse_sheet_html(page: str) -> _SheetHTMLParser:
-    parser = _SheetHTMLParser()
-    parser.feed(page)
-    parser.close()
+    key = (hashlib.blake2b(page.encode("utf-8"), digest_size=32).digest(), _parser_rules())
+    state = _PARSE_CACHE.get(key)
+    if state is None:
+        parser = _SheetHTMLParser()
+        parser.feed(page)
+        parser.close()
+        state = _PARSE_CACHE[key] = pickle.dumps(parser.__dict__, protocol=pickle.HIGHEST_PROTOCOL)
+    # Every caller gets its own fresh copy, so no check can change what a later one sees.
+    parser = _SheetHTMLParser.__new__(_SheetHTMLParser)
+    parser.__dict__ = pickle.loads(state)
     return parser
 
 
@@ -3747,8 +3844,20 @@ def _check_page_abbreviations(rel: str, parsed: _SheetHTMLParser, *, lang: str =
     """
     if lang != "en":
         return []
+    return [f"{rel}: {msg}" for msg in _abbreviation_problems(parsed.main_visible_text)]
+
+
+# Pure in the page's visible text and the abbreviation rules (ABBREVIATIONS and the
+# regexes built from it): the answer is kept per (text, rules as they are now) for the
+# mutation tests, which check the same unchanged pages again. Change a rule and the
+# key changes, so the next answer is a fresh one.
+def _abbreviation_problems(text: str) -> tuple[str, ...]:
+    return _abbreviation_problems_for(text, _module_values(_abbr_names()))
+
+
+@functools.lru_cache(maxsize=None)
+def _abbreviation_problems_for(text: str, _rules: tuple[object, ...]) -> tuple[str, ...]:
     bad: list[str] = []
-    text = parsed.main_visible_text
     first_pos: dict[str, int] = {}
     for m in _ABBR_COMBINED_RE.finditer(text):
         short = m.group(0)
@@ -3759,14 +3868,19 @@ def _check_page_abbreviations(rel: str, parsed: _SheetHTMLParser, *, lang: str =
         if pos is None:
             continue
         if mode == "always":
-            bad.append(f"{rel}: unexpanded abbreviation {short!r} (spell out as {full!r})")
+            bad.append(f"unexpanded abbreviation {short!r} (spell out as {full!r})")
             continue
         m_intro = _ABBR_INTRO_RE[short].search(text)
         if m_intro is None or (m_intro.end() - len(short) - 1) > pos:
             bad.append(
-                f"{rel}: abbreviation {short!r} appears before its full form {full!r} (expected '{full} ({short})')"
+                f"abbreviation {short!r} appears before its full form {full!r} (expected '{full} ({short})')"
             )
-    return bad
+    return tuple(bad)
+
+
+@functools.cache
+def _abbr_names() -> tuple[str, ...]:
+    return _module_names_read(_abbreviation_problems_for)
 
 
 MAX_FIXED_WIDTH_PX = 360.0
