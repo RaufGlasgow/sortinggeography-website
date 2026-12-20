@@ -742,11 +742,11 @@ feature_case("age screen on: built text passes every guard", False, flags={**OFF
 
 # Round 2 follow-up: the daily CI run is F1's whole fix.
 launch_case("schedule trigger removed from ci.yml", True, lambda r: edit(
-    r, ".github/workflows/ci.yml", "  schedule:\n    - cron: '17 6 * * *'\n", ""))
+    r, ".github/workflows/ci.yml", "  schedule:\n    - cron: '17 6 * * 1,3,5'\n", ""))
 launch_case("cron commented out", True, lambda r: edit(
-    r, ".github/workflows/ci.yml", "    - cron: '17 6 * * *'", "    # - cron: '17 6 * * *'"))
+    r, ".github/workflows/ci.yml", "    - cron: '17 6 * * 1,3,5'", "    # - cron: '17 6 * * 1,3,5'"))
 launch_case("cron made weekly", True, lambda r: edit(
-    r, ".github/workflows/ci.yml", "'17 6 * * *'", "'17 6 * * 1'"))
+    r, ".github/workflows/ci.yml", "'17 6 * * 1,3,5'", "'17 6 * * 1'"))
 
 # ---- 18.9 terms + press kit ---------------------------------------------------
 feature_case("'185 questions' typed by hand outside a region", True, add_para(

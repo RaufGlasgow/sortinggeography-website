@@ -8,11 +8,11 @@ on:
   push:
     branches: [main]
   pull_request: {}
-  # Daily, so the date-driven checks fire with nobody pushing (review F1): the
+  # Mon, Wed, Fri (Ra'uf: no more than three times a week), so the date-driven checks fire with nobody pushing (review F1): the
   # store-link deadline goes red on its own from 7 days before the release.
   # Free: this repo is public and the jobs are ubuntu-only.
   schedule:
-    - cron: '17 6 * * *'
+    - cron: '17 6 * * 1,3,5'
 
 # One run per branch. A burst of commits supersedes itself instead of stacking
 # a burst of runs and a burst of notification emails.
