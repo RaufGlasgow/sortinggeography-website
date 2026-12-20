@@ -39,12 +39,14 @@ from collections.abc import Collection
 import csv
 import datetime
 import functools
+import hashlib
 import html
 from html.parser import HTMLParser
 import io
 import json
 import math
 import pathlib
+import pickle
 import re
 import shutil
 import subprocess
@@ -3331,11 +3333,25 @@ class _SheetHTMLParser(HTMLParser):
         return _fold("".join(self._how_parts))
 
 
-@functools.lru_cache(maxsize=512)
+# Parsed pages, keyed by a digest of the exact page text. The site has 3,120
+# country pages (195 x short/full x 8 languages) and parsing is most of what a
+# check costs; the mutation tests (scripts/test_checks.py) check copies of the
+# same unchanged pages again for every case. A page whose text changed in any
+# way has a different digest and is parsed afresh, so the check is unchanged.
+_PARSE_CACHE: dict[bytes, bytes] = {}
+
+
 def _parse_sheet_html(page: str) -> _SheetHTMLParser:
-    parser = _SheetHTMLParser()
-    parser.feed(page)
-    parser.close()
+    key = hashlib.blake2b(page.encode("utf-8"), digest_size=32).digest()
+    state = _PARSE_CACHE.get(key)
+    if state is None:
+        parser = _SheetHTMLParser()
+        parser.feed(page)
+        parser.close()
+        state = _PARSE_CACHE[key] = pickle.dumps(parser.__dict__, protocol=pickle.HIGHEST_PROTOCOL)
+    # Every caller gets its own fresh copy, so no check can change what a later one sees.
+    parser = _SheetHTMLParser.__new__(_SheetHTMLParser)
+    parser.__dict__ = pickle.loads(state)
     return parser
 
 
@@ -3747,8 +3763,14 @@ def _check_page_abbreviations(rel: str, parsed: _SheetHTMLParser, *, lang: str =
     """
     if lang != "en":
         return []
+    return [f"{rel}: {msg}" for msg in _abbreviation_problems(parsed.main_visible_text)]
+
+
+# Pure in the page's visible text, so the same text gives the same answer: kept
+# per text for the mutation tests, which check the same unchanged pages again.
+@functools.lru_cache(maxsize=None)
+def _abbreviation_problems(text: str) -> tuple[str, ...]:
     bad: list[str] = []
-    text = parsed.main_visible_text
     first_pos: dict[str, int] = {}
     for m in _ABBR_COMBINED_RE.finditer(text):
         short = m.group(0)
@@ -3759,14 +3781,14 @@ def _check_page_abbreviations(rel: str, parsed: _SheetHTMLParser, *, lang: str =
         if pos is None:
             continue
         if mode == "always":
-            bad.append(f"{rel}: unexpanded abbreviation {short!r} (spell out as {full!r})")
+            bad.append(f"unexpanded abbreviation {short!r} (spell out as {full!r})")
             continue
         m_intro = _ABBR_INTRO_RE[short].search(text)
         if m_intro is None or (m_intro.end() - len(short) - 1) > pos:
             bad.append(
-                f"{rel}: abbreviation {short!r} appears before its full form {full!r} (expected '{full} ({short})')"
+                f"abbreviation {short!r} appears before its full form {full!r} (expected '{full} ({short})')"
             )
-    return bad
+    return tuple(bad)
 
 
 MAX_FIXED_WIDTH_PX = 360.0

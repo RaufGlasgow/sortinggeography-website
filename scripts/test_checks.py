@@ -5628,20 +5628,42 @@ def _default_failed_file() -> pathlib.Path:
     return pathlib.Path(env_path) if env_path else DEFAULT_FAILED_FILE
 
 
+def parse_shard(text: str) -> tuple[int, int]:
+    """'2/4' -> (2, 4): the second of four shards."""
+    m = re.fullmatch(r"\s*(\d+)\s*/\s*(\d+)\s*", text)
+    if not m or not 1 <= int(m.group(1)) <= int(m.group(2)):
+        raise ValueError(f"--shard wants K/N with 1 <= K <= N, got {text!r}")
+    return int(m.group(1)), int(m.group(2))
+
+
+def shard_cases(
+    cases: list[tuple[str, Callable[[], None]]], shard: tuple[int, int]
+) -> list[tuple[str, Callable[[], None]]]:
+    """Every Nth case, starting at the Kth: the N shards together run every case exactly once."""
+    k, n = shard
+    return [c for i, c in enumerate(cases) if i % n == k - 1]
+
+
 def run_cases(
     cases: list[tuple[str, Callable[[], None]]] | None = None,
     *,
     only: str | None = None,
     failed_only: bool = False,
     failed_file: pathlib.Path | None = None,
+    shard: tuple[int, int] | None = None,
 ) -> int:
-    all_cases = CASES if cases is None else list(cases)
+    every_case = CASES if cases is None else list(cases)
+    all_cases = every_case if shard is None else shard_cases(every_case, shard)
     rec_path = _default_failed_file() if failed_file is None else failed_file
     known = {n for n, _ in all_cases}
     recorded = read_failed(rec_path)
     prev_failed = [n for n in recorded if n in known]
-    for gone in (n for n in recorded if n not in known):
+    # A recorded failure in another shard is kept for that shard, not dropped.
+    elsewhere = [] if shard is None else [n for n in recorded if n not in known and n in {m for m, _ in every_case}]
+    for gone in (n for n in recorded if n not in known and n not in elsewhere):
         print(f"note dropped a recorded failure whose case no longer exists: {gone}")
+    if shard is not None:
+        print(f"shard {shard[0]}/{shard[1]}: {len(all_cases)} of {len(every_case)} cases")
     failures.clear()
 
     timings: list[tuple[str, float]] = []
@@ -5711,7 +5733,7 @@ def run_cases(
     ran_set = set(ran_names)
     failed_set = set(failed_now)
     new_recorded = list(dict.fromkeys(
-        failed_now + [n for n in prev_failed if n not in ran_set and n not in failed_set]
+        failed_now + [n for n in prev_failed if n not in ran_set and n not in failed_set] + elsewhere
     ))
     write_failed(rec_path, new_recorded)
 
@@ -5721,6 +5743,7 @@ def run_cases(
         for cname, sec in top:
             print(f"  {sec:6.2f}s  {cname}")
 
+    print(f"\nran {len(ran_names)} case(s)" + ("" if shard is None else f" (shard {shard[0]}/{shard[1]} of {len(every_case)})"))
     if failures:
         print(f"\n{len(failures)} mutation case(s) wrong:")
         for f in failures:
@@ -5734,12 +5757,45 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="Run website guard mutation checks.")
     ap.add_argument("--only", default=None, help="Run only cases whose name contains TEXT (fails if none match).")
     ap.add_argument("--failed", action="store_true", help="Run only cases that failed in the last run.")
+    ap.add_argument("--shard", default=None, type=_shard_arg, metavar="K/N",
+                    help="Run only every Nth case, starting at the Kth (CI runs shards 1/N..N/N side by side).")
+    ap.add_argument("--count", action="store_true",
+                    help="Print how many cases there are (and per shard, with --shard-count N), run none.")
+    ap.add_argument("--shard-count", default=None, type=int, metavar="N",
+                    help="With --count: also print each of N shards' case count and check they add up.")
     return ap.parse_args(argv)
+
+
+def _shard_arg(text: str) -> tuple[int, int]:
+    try:
+        return parse_shard(text)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from None
+
+
+def count_cases(shards: int | None) -> int:
+    """Case counts, for CI to prove its shards cover every case exactly once."""
+    names = [n for n, _ in CASES]
+    print(f"cases: {len(names)}")
+    if not shards:
+        return 0
+    seen: list[str] = []
+    for k in range(1, shards + 1):
+        part = [n for n, _ in shard_cases(CASES, (k, shards))]
+        print(f"shard {k}/{shards}: {len(part)}")
+        seen += part
+    if sorted(seen) != sorted(names):
+        print(f"FAIL the {shards} shards do not cover every case exactly once")
+        return 1
+    print(f"ok   {shards} shards cover all {len(names)} cases exactly once")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    return run_cases(only=args.only, failed_only=args.failed)
+    if args.count:
+        return count_cases(args.shard_count)
+    return run_cases(only=args.only, failed_only=args.failed, shard=args.shard)
 
 
 if __name__ == "__main__":
