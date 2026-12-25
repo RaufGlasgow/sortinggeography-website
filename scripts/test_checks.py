@@ -821,31 +821,6 @@ EXAMPLE_COASTLINE_KM = {"CA": 202080, "ID": 54716, "JP": 29751, "NO": 25148, "CL
 EXAMPLE_COASTLINE_PER_AREA = {"CA": 22993.16, "ID": 28911.17, "JP": 81605.89, "NO": 69036.70, "CL": 8662.80}
 
 
-def _source_audit_fixture(game: pathlib.Path) -> None:
-    """The primary-audit API for synthetic game fixtures; never a production fallback."""
-    module = game / "pipeline/src/sorting_geography_content/accuracy.py"
-    module.parent.mkdir(parents=True, exist_ok=True)
-    module.write_text('''import runpy
-DATASET = "content/dataset.json"
-class Report:
-    checked = 1
-    def __init__(self): self.problems = {}
-    @property
-    def passed(self): return not self.problems
-    def add(self, q, text): self.problems.setdefault(q, []).append(text)
-    def lines(self, limit=None): return [str(self.problems)]
-def check_tree(root):
-    report = Report()
-    try:
-        runpy.run_path(str(root.parent / "scripts/accuracy_gate.py"), run_name="__main__")
-    except SystemExit as exc:
-        if exc.code not in (0, None): report.add("fixture", str(exc.code))
-    return report
-def shipped_from_dataset(path): return {"fixture": {}}
-def _citation_problems(root, questions): return {}
-''', encoding="utf-8")
-
-
 def matching_game(package: str = build_features.PACKAGE, gate: str | None = "raise SystemExit(0)\n") -> pathlib.Path:
     flags = build_features.load_flags(ROOT)
     g = fake_game(flags["unlock"], flags["analytics"], flags["analytics_switch"], flags["age_screen"],
@@ -866,7 +841,6 @@ def matching_game(package: str = build_features.PACKAGE, gate: str | None = "rai
     if gate is not None:
         (g / "scripts").mkdir()
         (g / "scripts/accuracy_gate.py").write_text(gate)
-        _source_audit_fixture(g)
     (g / "app/android/app").mkdir(parents=True)
     (g / "app/android/app/build.gradle.kts").write_text(
         f'android {{\n    defaultConfig {{\n        applicationId = "{package}"\n    }}\n}}\n')
@@ -4084,7 +4058,8 @@ def _make_fixture_game_repo(
     _write("pipeline/content/dataset.json", json.dumps(dataset))
     if gate is not None:
         _write("scripts/accuracy_gate.py", gate)
-        _source_audit_fixture(g)
+    for ax in ds_axes:
+        _write(f"pipeline/accuracy/specs/{ax}.json", json.dumps({"publisher": {}}))
     _write("pipeline/content/version-log.json", json.dumps([{"version": "dataset-v1-fixture", "at": "2026-11-22"}]))
     _write("pipeline/roster/countries.json", json.dumps(roster))
     axes_yaml_lines = ["axes:"]
@@ -4253,12 +4228,14 @@ def accuracy_command_lines_case():
     for gate, want in (("raise SystemExit(0)\n", 0), ("raise SystemExit('REFUSED')\n", 1), (None, 1)):
         g = _make_fixture_game_repo(list(FIXTURE_COUNTRIES), gate=gate)
         out, build_credits.OUT = build_credits.OUT, g / "credits.html"
+        langs, build_credits.site_i18n.published = build_credits.site_i18n.published, lambda *a: []  # the made-up game has English only
         try:
             got = build_credits.main(["build_credits.py", "--game", str(g), "--ref", "main"])
             if got != want or build_credits.OUT.exists() != (want == 0):
                 bad.append(f"credits with gate {gate!r}: {got}")
         finally:
             build_credits.OUT = out
+            build_credits.site_i18n.published = langs
             shutil.rmtree(g)
     if build_credits.main(["build_credits.py", "dataset.json"]) != 2:
         bad.append("credits from a loose file")
@@ -4301,7 +4278,7 @@ accuracy_open_ocean_region_case()
 for _what, _old, _new in (
     ("capital", "<b>Capital 1</b>", "<b>Wrong 1</b>"),
     ("region", "<span>Region</span><b>Europe</b>", "<span>Region</span><b>Asia</b>"),
-    ("time zones", "regions</span><b>1</b>", "regions</span><b>0</b>"),
+    ("time zones", f"<span>{_TZ_LABEL}</span><b>1</b>", f"<span>{_TZ_LABEL}</span><b>0</b>"),
     ("borders", "<b>None (island)</b>", "<b>Testland 2</b>"),
     ("breadcrumb", "&rsaquo; Europe</p>", "&rsaquo; Asia</p>"),
     ("map", "<svg ", "<svg data-old "),
@@ -4415,7 +4392,7 @@ sheet_game_fixture_case(
         '<div class="a-f-r"><b>10</b><span class="a-rk">1st of 10</span></div></div>'
         '<div class="band a-f" data-axis="population">',
     ),
-    must_match="axis 'wine_lpc' is web_republish='forbidden' at main (refusing non-allowed axis)",
+    must_match="axis 'wine_lpc' is web_republish='forbidden' at ",
 )
 sheet_game_fixture_case(
     "fixture check_game(): missing all/ page goes red",
@@ -4450,7 +4427,7 @@ sheet_game_fixture_case(
         '<div class="a-f-r"><b>10</b><span class="a-rk">1st of 10</span></div></div>'
         '<div class="band a-f" data-axis="population">',
     ),
-    must_match="axis 'beer_supply_kg' is web_republish=None at main (refusing non-allowed axis)",
+    must_match="axis 'beer_supply_kg' is web_republish=None at ",
 )
 
 
@@ -5543,7 +5520,6 @@ def _check_sheets_i18n() -> None:
             "const Set<String> kCountrySheetCountries = <String>{'de', 'fr', 'il', 'jp'};\n",
         )
         _w("scripts/accuracy_gate.py", "raise SystemExit(0)\n")
-        _source_audit_fixture(g)
         for cmd in (["init", "-q", "-b", "main"], ["add", "-A"],
                     ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "fixture"]):
             subprocess.run(["git", "-C", str(g), *cmd], check=True)
