@@ -3905,6 +3905,180 @@ def _check_antimeridian_and_microstate_maps() -> None:
 _check_antimeridian_and_microstate_maps()
 
 
+def _map_svgs(text: str) -> dict[str, str]:
+    return {view: re.search(
+        rf'<span class="map-frame map-{view}">(<svg.*?</svg>)</span>', text, re.S,
+    ).group(1) for view in ("local", "world")}
+
+
+def _map_path(svg: str, layer: str) -> str:
+    return re.search(
+        rf'<path d="([^"]*)" style="fill:var\(--map-{layer}\);', svg,
+    ).group(1)
+
+
+def _svg_land_contains(d: str, x: float, y: float) -> bool:
+    """Independent ray casting of the emitted absolute/relative SVG rings."""
+    for subpath in re.findall(r'M[^Mm]*?[zZ]', d):
+        tokens = re.findall(r'[MLlZz]|-?\d+(?:\.\d+)?', subpath)
+        ring, mode, i = [], "M", 0
+        while i < len(tokens):
+            if tokens[i] in {"M", "L", "l", "Z", "z"}:
+                mode = tokens[i]
+                i += 1
+                continue
+            px, py = float(tokens[i]), float(tokens[i + 1])
+            if mode == "l":
+                px, py = px + ring[-1][0], py + ring[-1][1]
+            ring.append((px, py))
+            i += 2
+        inside = False
+        for (ax, ay), (bx, by) in zip(ring, ring[1:] + ring[:1]):
+            if (ay > y) != (by > y) and x < ax + (y - ay) * (bx - ax) / (by - ay):
+                inside = not inside
+        if inside:
+            return True
+    return False
+
+
+# Geographic frames from the game's corrected 50m inputs at 4134dbb6.
+# These are test expectations, not an alternative implementation of its rule.
+UN_MAP_FRAMES = {
+    "UA": (12.103823631900573, 50.15633236809943, 41.5995099, 55.1416521),
+    "RU": (14.0, 196.0, 38.0, 80.5),
+    "CY": (28.758966669913995, 38.09806533008601, 33.06958, 37.162061),
+    "SO": (24.38555263302518, 67.96913436697481, -6.48296305, 16.77134205),
+    "MA": (-22.545045483050764, 8.311579310786971, 24.768800923573, 38.81875729478988),
+}
+UN_MAP_POINTS = (
+    ("Simferopol", 34.1024, 44.9521, "UA"),
+    ("Sevastopol", 33.5224, 44.6167, "UA"),
+    ("Kyrenia", 33.3167, 35.34, "CY"),
+    ("Hargeisa", 44.065, 9.56, "SO"),
+    ("Laayoune", -13.2033, 27.1536, None),
+    ("Dakhla", -15.958, 23.714, None),
+)
+
+
+def _map_point(svg: str, view: str, iso: str, lon: float, lat: float) -> tuple[float, float]:
+    if view == "world":
+        return 12 + (lon + 180) * 536 / 360, 12 + (85 - lat) * 256 / 145
+    _, _, width, height = map(float, re.search(r'viewBox="([^"]+)"', svg).group(1).split())
+    lon0, lon1, lat0, lat1 = UN_MAP_FRAMES[iso]
+    return (lon - lon0) * width / (lon1 - lon0), (lat1 - lat) * height / (lat1 - lat0)
+
+
+@_solo_case("sheet186: UN built map points and Western Sahara base land")
+def _check_un_built_map_points() -> None:
+    errors = []
+    for lang in ["en", *site_i18n.published(ROOT)]:
+        for iso in UN_MAP_FRAMES:
+            for layout in ("", "all/"):
+                rel = f"{site_i18n.folder(lang)}countries/{iso.lower()}/{layout}index.html"
+                for view, svg in _map_svgs((ROOT / rel).read_text()).items():
+                    target, land = _map_path(svg, "pt"), _map_path(svg, "land")
+                    for name, lon, lat, owner in UN_MAP_POINTS:
+                        point = _map_point(svg, view, iso, lon, lat)
+                        expected = owner == iso
+                        if _svg_land_contains(target, *point) != expected:
+                            errors.append(f"{rel} {view}: {name} {'outside' if expected else 'inside'} {iso}")
+                        # The removed Moroccan land must remain visible as base land
+                        # in its local frame as well as on every world map.
+                        if owner is None and (iso == "MA" or view == "world"):
+                            if not _svg_land_contains(land, *point):
+                                errors.append(f"{rel} {view}: {name} missing from base land")
+    if errors:
+        raise AssertionError("; ".join(errors))
+    print("ok   UN map points: all languages, both layouts and views; Western Sahara remains base land")
+
+
+_check_un_built_map_points()
+
+
+@_solo_case("sheet186: UN preserves other 190 countries including IL and SY")
+def _check_un_unchanged_country_outlines() -> None:
+    import hashlib
+    expected = json.loads((HERE / "fixtures/un_unchanged_outlines.json").read_text())
+    roster = set(json.loads((ROOT / build_sheets.MANIFEST_FILE).read_text())["countries"])
+    assert set(expected) == {iso.upper() for iso in roster} - set(UN_MAP_FRAMES)
+    for lang in ["en", *site_i18n.published(ROOT)]:
+        for iso, digest in expected.items():
+            for layout in ("", "all/"):
+                rel = f"{site_i18n.folder(lang)}countries/{iso.lower()}/{layout}index.html"
+                parts = []
+                for svg in _map_svgs((ROOT / rel).read_text()).values():
+                    parts.append([
+                        re.search(r'viewBox="([^"]+)"', svg).group(1),
+                        _map_path(svg, "pt"), re.findall(r'<circle[^>]*>', svg),
+                    ])
+                actual = hashlib.sha256(json.dumps(parts).encode()).hexdigest()
+                assert actual == digest, f"{rel}: own outline, frame or marker changed"
+    print("ok   190 unchanged own outlines, frames and markers, including IL/SY; all languages/layouts")
+
+
+_check_un_unchanged_country_outlines()
+
+
+@_solo_case("sheet186: UN shared map loader uses one ref and refuses missing API or changed input")
+def _check_un_map_loader() -> None:
+    from unittest.mock import patch
+    tools = "pipeline/sources/_tools/"
+    geometry = "pipeline/sources/geometry/"
+    rule_path = tools + "western_sahara.py"
+    paths = {
+        rule_path: (
+            "import json, polyclip\nfrom pathlib import Path\n"
+            "def load_corrected():\n"
+            "    root = Path(__file__).resolve().parent.parent / 'geometry'\n"
+            "    raw = json.loads((root / 'ne_50m_admin_0_countries.geojson').read_text())\n"
+            "    assert raw == {'raw': True}, 'changed input'\n"
+            "    assert (root / 'ne_10m_admin_0_countries_deu.morocco_western_sahara.geojson').read_text() == 'extract'\n"
+            "    return {'corrected': polyclip.SENTINEL, 'territory': True}\n"
+        ),
+        tools + "polyclip.py": "SENTINEL = 'same-ref-helper'\n",
+        geometry + "ne_50m_admin_0_countries.geojson": '{"raw": true}',
+        geometry + "ne_10m_admin_0_countries_deu.morocco_western_sahara.geojson": "extract",
+    }
+    game, ref = pathlib.Path("unused-fixture"), "pinned-map-ref"
+    original_path, original_helper = sys.path[:], sys.modules.get("polyclip")
+    calls = []
+
+    def show(g, r, path):
+        assert (g, r) == (game, ref), "map input read from another ref"
+        calls.append(path)
+        return paths.get(path)
+
+    with patch.object(build_sheets, "game_show", show):
+        assert build_sheets.load_game_geometry(game, ref) == {
+            "corrected": "same-ref-helper", "territory": True,
+        }
+        assert set(calls) == set(paths)
+        assert sys.path == original_path and sys.modules.get("polyclip") is original_helper
+        for path, replacement, message in (
+            (rule_path, None, "cannot read shared map rule/input"),
+            (rule_path, "def substitute(features): return features, []\n", "lacks load_corrected()"),
+            (geometry + "ne_50m_admin_0_countries.geojson", '{}', "changed input"),
+            (geometry + "ne_10m_admin_0_countries_deu.morocco_western_sahara.geojson", None,
+             "cannot read shared map rule/input"),
+        ):
+            old = paths[path]
+            paths[path] = replacement
+            try:
+                try:
+                    build_sheets.load_game_geometry(game, ref)
+                except build_sheets.SheetError as exc:
+                    assert message in str(exc), str(exc)
+                else:
+                    raise AssertionError(f"shared map loader accepted {message}")
+            finally:
+                paths[path] = old
+            assert sys.path == original_path and sys.modules.get("polyclip") is original_helper
+    print("ok   shared map API, same-ref inputs/helper, territory output, refusals and import isolation")
+
+
+_check_un_map_loader()
+
+
 @_solo_case("sheet186: r2-major2 map toggle stable height")
 def _check_map_toggle_stable_height() -> None:
     """Major 2: tapping the map must reserve the same height for both views in CSS (no display:none jump)."""
@@ -3981,6 +4155,18 @@ FIXTURE_COUNTRIES: tuple[str, ...] = (
     "au", "br", "ca", "ch", "cn", "de", "eg", "fr", "gb", "il",
     "in", "it", "jp", "mx", "nl", "ru", "tr", "ua", "us", "za",
 )
+
+
+def _write_fixture_map_api(write) -> None:
+    """Minimal API for synthetic square-country fixtures; no real map policy."""
+    write("pipeline/sources/_tools/western_sahara.py", (
+        "import json\nfrom pathlib import Path\n"
+        "def load_corrected():\n"
+        "    return json.loads((Path(__file__).resolve().parent.parent / 'geometry' / "
+        "'ne_50m_admin_0_countries.geojson').read_text())\n"
+    ))
+    write("pipeline/sources/_tools/polyclip.py", "# synthetic fixture helper\n")
+    write("pipeline/sources/geometry/ne_10m_admin_0_countries_deu.morocco_western_sahara.geojson", "{}")
 
 
 def _make_fixture_game_repo(
@@ -4080,6 +4266,7 @@ def _make_fixture_game_repo(
     _write("pipeline/fields.yaml", "fields:\n")
     _write("pipeline/fact_consistency_allowlist.yaml", "entries:\n")
     _write("pipeline/sources/geometry/ne_50m_admin_0_countries.geojson", json.dumps(geo))
+    _write_fixture_map_api(_write)
     cap_rows = ["iso_alpha2,value"] + [f"{iso},Capital {i + 1}" for i, iso in enumerate(isos_u)]
     _write("pipeline/sources/geonames/capital_name.csv", "\n".join(cap_rows) + "\n")
     _write("pipeline/capitals/capital_details.json", "{}")
@@ -5465,6 +5652,7 @@ def _check_sheets_i18n() -> None:
         _w("pipeline/fields.yaml", "fields:\n")
         _w("pipeline/fact_consistency_allowlist.yaml", "entries:\n")
         _w("pipeline/sources/geometry/ne_50m_admin_0_countries.geojson", json.dumps(geo))
+        _write_fixture_map_api(_w)
         _w("pipeline/sources/geonames/capital_name.csv", "iso_alpha2,value\nDE,Berlin\nFR,Paris\nJP,Tokyo\n")
         _w("pipeline/capitals/capital_details.json", "{}")
         _w("app/assets/data/dataset_runtime.json", '{"capital_details": {}}')

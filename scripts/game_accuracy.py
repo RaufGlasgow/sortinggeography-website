@@ -40,8 +40,13 @@ def _refusal(game: pathlib.Path, commit: str) -> str | None:
     with tempfile.TemporaryDirectory(prefix="sg-accuracy-") as tmp:
         with tarfile.open(fileobj=io.BytesIO(tar)) as t:
             t.extractall(tmp, filter="data")
-        try:  # -I: only the unpacked files and Python itself, nothing from this computer's setup
-            r = subprocess.run([sys.executable, "-I", GATE], cwd=tmp, capture_output=True, text=True, timeout=MAX_SECONDS)
+        try:  # -I: only explicitly added unpacked packages and Python's isolated environment
+            # The pinned readers also import sources._tools (under pipeline),
+            # alongside sorting_geography_content (added by the gate itself).
+            bootstrap = ("import runpy, sys; sys.path.insert(0, 'pipeline'); "
+                         f"runpy.run_path({GATE!r}, run_name='__main__')")
+            r = subprocess.run([sys.executable, "-I", "-c", bootstrap], cwd=tmp,
+                               capture_output=True, text=True, timeout=MAX_SECONDS)
         except (OSError, subprocess.TimeoutExpired) as e:
             return f"the accuracy check could not run ({type(e).__name__})"
     if r.returncode == 0:

@@ -2,9 +2,9 @@
 
 > Un juego de geografía para Android e iOS. Cinco países, una pregunta, un orden correcto. Cada cifra es real y proviene de una fuente primaria identificada.
 
-Cada ronda te da cinco países y un dato real medido, de un total de 183 preguntas y 195 países (conjunto de datos v100), en 9 idiomas. Los arrastras para ordenarlos y ves los números reales en el mismo tablero. Cada cifra proviene de una sola fuente primaria, indicada en la página de <a href="credits.html">fuentes de datos</a>.
+Cada ronda te da cinco países y un dato real medido, de un total de 183 preguntas y 195 países (conjunto de datos v102), en 9 idiomas. Los arrastras para ordenarlos y ves los números reales en el mismo tablero. Cada cifra proviene de una sola fuente primaria, indicada en la página de <a href="credits.html">fuentes de datos</a>.
 
-`v100`
+`v102`
 
 - [Fuentes de datos](https://sortinggeography.com/es-419/credits.html)
 - [Soporte](https://sortinggeography.com/es-419/support/)

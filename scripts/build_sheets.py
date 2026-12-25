@@ -43,6 +43,7 @@ import functools
 import hashlib
 import html
 from html.parser import HTMLParser
+import importlib.util
 import io
 import json
 import math
@@ -52,6 +53,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from urllib.parse import urlparse
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -1150,6 +1152,28 @@ def _encode_int_ring(pts: list[tuple[int, int]]) -> str:
     return f"M{x0} {y0}l{' '.join(deltas)}z"
 
 
+def _precise_map_ring(ring: list, project) -> str:
+    """Keep corrected coastal land at subpixel precision in either view."""
+    pts = []
+    for lon, lat in ring:
+        x, y = project(lon, lat)
+        pt = (round(x * 1000), round(y * 1000))
+        if not pts or pts[-1] != pt:
+            pts.append(pt)
+    if len(pts) > 1 and pts[-1] == pts[0]:
+        pts.pop()
+    if len(pts) < 3:
+        return ""
+    # Relative deltas keep the full coastline compact. Subtract integers in
+    # thousandths of a pixel so rounding errors cannot accumulate along it.
+    def coord(n: int) -> str:
+        return f"{n / 1000:.3f}".rstrip("0").rstrip(".")
+    x0, y0 = pts[0]
+    deltas = " ".join(f"{coord(x - px)} {coord(y - py)}"
+                      for (px, py), (x, y) in zip(pts, pts[1:]))
+    return f"M{coord(x0)} {coord(y0)}l{deltas}z"
+
+
 def _build_world_land_d(geo: dict) -> str:
     """Build one shared simplified world land layer from Natural Earth GeoJSON."""
     out: list[str] = []
@@ -1161,6 +1185,9 @@ def _build_world_land_d(geo: dict) -> str:
             lons = [pt[0] for pt in ring]
             lats = [pt[1] for pt in ring]
             if max(lons) - min(lons) > 180.0 or max(lats) < WORLD_LAT0:
+                continue
+            if feat["properties"].get("SG_GEOMETRY"):
+                out.append(_precise_map_ring(ring, _world_proj))
                 continue
             x0, y1 = _world_proj(min(lons), min(lats))
             x1, y0 = _world_proj(max(lons), max(lats))
@@ -1215,6 +1242,9 @@ def _world_target_and_marker(iso_feats: list[dict], iso: str) -> tuple[str, str]
             if max(lons) - min(lons) > 180.0 or max(lats) < WORLD_LAT0:
                 continue
             valid_rings.append(ring)
+            if feat["properties"].get("SG_GEOMETRY"):
+                target_parts.append(_precise_map_ring(ring, _world_proj))
+                continue
             x0, y1 = _world_proj(min(lons), min(lats))
             x1, y0 = _world_proj(max(lons), max(lats))
             if (x1 - x0) < 2.0 and (y1 - y0) < 2.0:
@@ -1316,7 +1346,8 @@ def render_locator_map(
                 continue
             if max(slons) < lon0 - 2 or min(slons) > lon1 + 2 or max(lats) < lat0 - 2 or min(lats) > lat1 + 2:
                 continue
-            d = ring_d(ring)
+            d = (_precise_map_ring(ring, proj) if feat["properties"].get("SG_GEOMETRY")
+                 else ring_d(ring))
             if not d and is_target:
                 d = ring_d(ring, tol_in=0.0)
             if d:
@@ -1462,6 +1493,52 @@ def parse_country_names_dart(text: str) -> dict[str, dict[str, str]]:
     return out
 
 
+def load_game_geometry(game: pathlib.Path, ref: str) -> dict:
+    """Use the game's offline, fail-closed map rule and inputs at one commit.
+
+    load_corrected() includes the restored Western Sahara territory, unlike
+    substitute()'s default, which is intended for country measurements only.
+    Keep the imported helper isolated so another ref's polyclip cannot leak in.
+    """
+    paths = (
+        "pipeline/sources/_tools/western_sahara.py",
+        "pipeline/sources/_tools/polyclip.py",
+        "pipeline/sources/geometry/ne_50m_admin_0_countries.geojson",
+        "pipeline/sources/geometry/ne_10m_admin_0_countries_deu.morocco_western_sahara.geojson",
+    )
+    with tempfile.TemporaryDirectory(prefix="sg-map-") as tmp:
+        base = pathlib.Path(tmp)
+        for path in paths:
+            text = game_show(game, ref, path)
+            if text is None:
+                raise SheetError(f"{game}: cannot read shared map rule/input {path} at {ref}")
+            dest = base / path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(text, encoding="utf-8")
+        old_path = sys.path[:]
+        old_polyclip = sys.modules.get("polyclip")
+        try:
+            for name, path in (("polyclip", paths[1]), ("_sg_game_map", paths[0])):
+                spec = importlib.util.spec_from_file_location(name, base / path)
+                module = importlib.util.module_from_spec(spec)
+                if name == "polyclip":
+                    sys.modules[name] = module
+                spec.loader.exec_module(module)
+            if not callable(getattr(module, "load_corrected", None)):
+                raise SheetError(f"{game} at {ref}: shared map rule lacks load_corrected(); refusing raw outlines")
+            return module.load_corrected()
+        except SheetError:
+            raise
+        except Exception as exc:
+            raise SheetError(f"{game} at {ref}: shared map rule refused: {exc}") from exc
+        finally:
+            sys.path[:] = old_path
+            if old_polyclip is None:
+                sys.modules.pop("polyclip", None)
+            else:
+                sys.modules["polyclip"] = old_polyclip
+
+
 def load_game_bundle(game: pathlib.Path, ref: str, deny_list: dict[str, str]) -> dict:
     try:
         ref = game_accuracy.proven(game, ref)  # from here on the checked commit, also in the bundle
@@ -1476,7 +1553,6 @@ def load_game_bundle(game: pathlib.Path, ref: str, deny_list: dict[str, str]) ->
         "pipeline/axes.yaml",
         "pipeline/fields.yaml",
         "pipeline/fact_consistency_allowlist.yaml",
-        "pipeline/sources/geometry/ne_50m_admin_0_countries.geojson",
         "pipeline/sources/geonames/capital_name.csv",
         "app/lib/play/puzzle.dart",
         "packages/sort_platform/l10n/app_en.arb",
@@ -1493,7 +1569,7 @@ def load_game_bundle(game: pathlib.Path, ref: str, deny_list: dict[str, str]) ->
     roster = json.loads(raw["pipeline/roster/countries.json"])["countries"]
     policy = parse_web_republish(raw["pipeline/axes.yaml"], raw["pipeline/fields.yaml"])
     allowlist = parse_allowlist_yaml(raw["pipeline/fact_consistency_allowlist.yaml"])
-    geo = json.loads(raw["pipeline/sources/geometry/ne_50m_admin_0_countries.geojson"])
+    geo = load_game_geometry(game, ref)
     capitals = {row["iso_alpha2"]: row["value"] for row in csv.DictReader(io.StringIO(raw["pipeline/sources/geonames/capital_name.csv"]))}
     arb = json.loads(raw["packages/sort_platform/l10n/app_en.arb"])
     axis_keys = dict(re.findall(

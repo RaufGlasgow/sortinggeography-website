@@ -10,6 +10,39 @@ class GameGate(unittest.TestCase):
         self.assertEqual(game_accuracy.GATE, 'scripts/accuracy_gate.py')
         self.assertFalse(hasattr(game_accuracy, 'SOURCE_GATE'))
 
+    def test_isolated_gate_can_import_its_own_pipeline_packages(self):
+        """The pinned UN reader imports sources._tools from its extracted tree."""
+        import io
+        import pathlib
+        import tarfile
+        from unittest.mock import patch
+
+        for success in (True, False):
+            archive = io.BytesIO()
+            files = {
+                'scripts/accuracy_gate.py': (
+                    'from sources._tools.rule import accepted\n'
+                    'raise SystemExit(0 if accepted else 7)\n'
+                ),
+                'pipeline/sources/_tools/rule.py': f'accepted = {success!r}\n',
+            }
+            with tarfile.open(fileobj=archive, mode='w') as tar:
+                for name, source in files.items():
+                    raw = source.encode()
+                    info = tarfile.TarInfo(name)
+                    info.size = len(raw)
+                    tar.addfile(info, io.BytesIO(raw))
+
+            def git(game, *args):
+                return archive.getvalue() if args[0] == 'archive' else b''
+
+            with self.subTest(success=success), patch.object(game_accuracy, '_git', git):
+                why = game_accuracy._refusal(pathlib.Path('unused-import-fixture'), f'import-{success}')
+                if success:
+                    self.assertIsNone(why)
+                else:
+                    self.assertIn('code 7', why)
+
 class DisplayPolicy(unittest.TestCase):
     def test_timezone_header_counts_clocks_instead_of_database_identifiers(self):
         import build_sheets

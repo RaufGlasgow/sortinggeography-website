@@ -60,7 +60,7 @@ passed = 0
 def copy_site() -> pathlib.Path:
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="sg-agent-ready-"))
     for item in ROOT.iterdir():
-        if item.name in {".git", ".wrangler", "node_modules", ".site-ci.sh", ".neon-test.sh"}:
+        if item.name in {".git", ".wrangler", ".scratch", "node_modules", ".site-ci.sh", ".neon-test.sh"}:
             continue
         if item.name in {"images", "fonts", "countries"} and item.is_dir():
             (tmp / item.name).symlink_to(item)
