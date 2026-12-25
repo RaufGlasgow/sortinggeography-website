@@ -1,6 +1,6 @@
 name: ci
 
-# The website's CI. Ubuntu only, seconds per run, and FREE — public repos get
+# The website's CI. Ubuntu only, a few minutes per run, and FREE — public repos get
 # unlimited GitHub Actions minutes, which is the entire reason this repo is
 # public and separate from the game.
 
@@ -8,11 +8,11 @@ on:
   push:
     branches: [main]
   pull_request: {}
-  # Daily, so the date-driven checks fire with nobody pushing (review F1): the
+  # Mon, Wed, Fri (Ra'uf: no more than three times a week), so the date-driven checks fire with nobody pushing (review F1): the
   # store-link deadline goes red on its own from 7 days before the release.
-  # Free: this repo is public and the job is ubuntu-only, seconds per run.
+  # Free: this repo is public and the jobs are ubuntu-only.
   schedule:
-    - cron: '17 6 * * *'
+    - cron: '17 6 * * 1,3,5'
 
 # One run per branch. A burst of commits supersedes itself instead of stacking
 # a burst of runs and a burst of notification emails.
@@ -20,15 +20,24 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  WRANGLER: npx --yes wrangler@4.74.0
+  WRANGLER_SEND_METRICS: 'false'
+  # How many side-by-side jobs share the mutation cases (scripts/test_checks.py).
+  # Must match the `shard` list below; the `check` job proves they cover every
+  # case exactly once.
+  MUTATION_SHARDS: 4
+
+# The checks run as parallel jobs on standard free runners (2026-12-20). The
+# site grew from 422 to 3,569 pages on 2026-12-13 (country pages in 8
+# languages) and one job in a row passed GitHub's 10-minute cap. Each job keeps
+# that cap: a normal run takes about 3 minutes in all; without a cap a hung step
+# runs for GitHub's default six hours.
 jobs:
-  check:
+  site:
+    name: Site checks (pages, links, palette, languages, SEO, platforms, comments, sitemap, llms)
     runs-on: ubuntu-latest
-    # A normal run takes well under a minute. Without a cap a hung step runs
-    # for GitHub's default six hours.
     timeout-minutes: 10
-    env:
-      WRANGLER: npx --yes wrangler@4.74.0
-      WRANGLER_SEND_METRICS: 'false'
     steps:
       - uses: actions/checkout@v4
 
@@ -163,17 +172,11 @@ jobs:
       - name: Canonical, Open Graph and structured data on every page (Story 18.3)
         run: python3 scripts/build_seo.py --check
 
-      - name: Every launch date and phrase comes from src/launch.js (Story 18.8)
-        run: python3 scripts/build_launch.py --check
-
       - name: Android and iOS together, never Apple first (Ra'uf 2026-11-18)
         run: python3 scripts/check_platform.py
 
       - name: Privacy and support describe the game as it is today (Story 18.9, F3)
         run: python3 scripts/build_features.py --check
-
-      - name: Country sheets are allowed-only, accurate, noted and noindex (Story 18.6)
-        run: python3 scripts/build_sheets.py --check
 
       - name: Support, privacy, app-ads.txt and robots.txt in place (Story 18.9)
         run: python3 scripts/check_store_pages.py
@@ -190,8 +193,37 @@ jobs:
       - name: llms.txt matches facts, launch date and features
         run: python3 scripts/build_llms.py --check
 
-      - name: Every guard goes red when broken on purpose
-        run: python3 scripts/test_checks.py
+  launch:
+    name: Launch dates and phrases
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node first: the launch and site-language checks read CLDR dates and
+      # country names through it (scripts/cldr.mjs, Story 18.4).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Every launch date and phrase comes from src/launch.js (Story 18.8)
+        run: python3 scripts/build_launch.py --check
+
+  sheets-and-worker:
+    name: Country sheets, unit tests and the real worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node first: the launch and site-language checks read CLDR dates and
+      # country names through it (scripts/cldr.mjs, Story 18.4).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Country sheets are allowed-only, accurate, noted and noindex (Story 18.6)
+        run: python3 scripts/build_sheets.py --check
 
       - name: Agent-readiness checks and mutation tests (robots, sitemap, llms, IndexNow, 404)
         run: python3 scripts/test_agent_ready.py
@@ -222,3 +254,54 @@ jobs:
 
       - name: Agent readiness as the real worker sends it (markdown, headers, 404, robots, llms)
         run: node --test scripts/test_agent_ready.mjs
+
+  mutation:
+    name: Guards go red when broken (shard ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      # Every shard runs to the end, so one red case never hides another.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node first: the launch and site-language checks read CLDR dates and
+      # country names through it (scripts/cldr.mjs, Story 18.4).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Every guard goes red when broken on purpose
+        run: |
+          test "${{ strategy.job-total }}" = "$MUTATION_SHARDS"
+          python3 scripts/test_checks.py --shard "${{ matrix.shard }}/$MUTATION_SHARDS"
+
+  # The one result to look at: green only when every job above ran and passed.
+  check:
+    if: ${{ !cancelled() }}
+    needs: [site, launch, sheets-and-worker, mutation]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: The mutation shards together cover every case exactly once
+        run: python3 scripts/test_checks.py --count --shard-count "$MUTATION_SHARDS"
+
+      - name: Every job ran and passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          results = {job: v["result"] for job, v in json.loads(os.environ["RESULTS"]).items()}
+          for job, result in results.items():
+              print(f"{'ok  ' if result == 'success' else 'FAIL'} {job}: {result}")
+          sys.exit(0 if results and all(r == "success" for r in results.values()) else 1)
+          PY

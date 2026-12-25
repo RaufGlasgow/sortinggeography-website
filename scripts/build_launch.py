@@ -502,8 +502,13 @@ def ci_schedule(root: pathlib.Path = ROOT) -> list[str]:
     text = re.sub(r"(?m)^\s*#.*$", "", text)
     m = re.search(r"(?m)^on:\s*\n((?:[ \t]+.*\n|\s*\n)+)", text)
     on_block = m.group(1) if m else ""
-    if not re.search(r"(?m)^[ \t]+schedule:\s*\n[ \t]+-[ \t]*cron:[ \t]*['\"]?[0-9*/,\- ]+ [0-9*/,\- ]+ \*[ \t]+\*[ \t]+\*['\"]?[ \t]*$", on_block):
-        return [".github/workflows/ci.yml: no daily `schedule: - cron:` under `on:`; the store-link "
+    m = re.search(r"(?m)^[ \t]+schedule:\s*\n[ \t]+-[ \t]*cron:[ \t]*['\"]?[0-9*/,\- ]+ [0-9*/,\- ]+ \*[ \t]+\*[ \t]+([0-9*,\-]+)['\"]?[ \t]*$", on_block)
+    days = m and m.group(1)
+    # Ra'uf: "this test does not need to be more than 3x per week". At least three days a week keeps every gap
+    # under the 7-day store-link deadline; every day ('*') is also fine.
+    n = 7 if days == "*" else len({int(d) % 7 for d in re.split(r"[,]", days or "") if d.isdigit()}) if days else 0
+    if n < 3:
+        return [".github/workflows/ci.yml: no `schedule: - cron:` under `on:` running at least three days a week; the store-link "
                 "deadline would never re-run on its own (review F1)"]
     return []
 
