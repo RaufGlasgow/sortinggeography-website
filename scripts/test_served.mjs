@@ -331,7 +331,7 @@ test('country pages with ?from=app keep from=app on inner country links and redi
     const body = await res.text();
     assert.ok(body.includes(wantLink), `${path}: missing inner link ${wantLink}`);
     assert.equal(body.includes(absentLink), false, `${path}: unrewritten link ${absentLink} still present`);
-    assert.ok(body.includes('href="https://data.worldbank.org/indicator/AG.LND.TOTL.K2"'), `${path}: external World Bank link changed`);
+    assert.ok(body.includes('href="https://data.worldbank.org/indicator/AG.LND.TOTL.K2?locations=FR"'), `${path}: external World Bank link changed`);
     assert.ok(body.includes(wantPrivacy), `${path}: privacy link ${wantPrivacy} changed`);
     assert.ok(body.includes(wantCanonical), `${path}: canonical link changed`);
   }
