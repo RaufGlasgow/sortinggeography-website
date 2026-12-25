@@ -1,0 +1,11 @@
+# Sorting Geography
+
+> Un gioco di geografia per Android e iOS. Cinque paesi, una domanda, un unico ordine corretto. Ogni dato è reale, tratto da una fonte primaria citata.
+
+Ogni turno ti propone cinque Paesi e un dato reale misurato, tra 183 domande e 195 Paesi (dataset v100), in 9 lingue. Li trascini in ordine e vedi i numeri reali sullo stesso tabellone. Ogni cifra proviene da un'unica fonte primaria indicata nella pagina <a href="credits.html">fonti dei dati</a>.
+
+`v100`
+
+- [Fonti dei dati](https://sortinggeography.com/it/credits.html)
+- [Supporto](https://sortinggeography.com/it/support/)
+- [Altro su Sorting Geography](https://sortinggeography.com/it/answers/offline-geography-quiz-app/)

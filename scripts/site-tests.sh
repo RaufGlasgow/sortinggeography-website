@@ -43,6 +43,7 @@ DEFAULT_STEPS: list[dict] = [
     {"name": "test_security.mjs", "cmd": ["node", "--test", "scripts/test_security.mjs"], "slow": False},
     {"name": "test_served.mjs", "cmd": ["node", "--test", "scripts/test_served.mjs"], "slow": False},
     {"name": "test_agent_ready.mjs", "cmd": ["node", "--test", "scripts/test_agent_ready.mjs"], "slow": False},
+    {"name": "test_game_accuracy.py", "cmd": ["python3", "scripts/test_game_accuracy.py"], "slow": False},
     {"name": "test_checks.py", "cmd": ["python3", "scripts/test_checks.py"], "slow": True},
 ]
 

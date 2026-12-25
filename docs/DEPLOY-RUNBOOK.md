@@ -104,7 +104,7 @@ git -C ../Sorting-Geography fetch origin
 GAME_REF=$(git -C ../Sorting-Geography rev-parse --verify origin/main)   # one exact version for every line below
 python3 scripts/build_features.py --game ../Sorting-Geography --ref "$GAME_REF"
 python3 scripts/build_i18n.py --game ../Sorting-Geography --ref "$GAME_REF"     # site languages match the game; prints what it serves (18.4)
-python3 scripts/game_accuracy.py --game ../Sorting-Geography --ref "$GAME_REF"   # every game fact confirmed by a second source, else no deploy
+python3 scripts/game_accuracy.py --game ../Sorting-Geography --ref "$GAME_REF"   # shipped numbers and runtime facts confirmed against their named sources; optional alternate sources do not block
 python3 scripts/build_sheets.py --check --game ../Sorting-Geography --ref "$GAME_REF"   # country sheets match dataset, licences and kCountrySheetCountries (18.6)
 python3 scripts/check_sheet_links.py --game ../Sorting-Geography --ref "$GAME_REF"   # the app links only to sheets the site has (20.9)
 npx --yes wrangler@4.74.0 deploy

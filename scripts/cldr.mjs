@@ -43,58 +43,55 @@ function runBatch(req) {
     territories = Object.fromEntries(req.territories.map((i) => [i, names.of(i)]));
   }
 
-  const fmtOne = ({ v, unit = '', d = null, compact = false }) => {
-    const isPct = unit.startsWith('%');
-    const isUsd = unit === 'US$';
-    const isDollarsPerPerson = unit === '$ a person' || unit === 'dollars a person';
-    if (d !== null && d !== undefined) {
-      if (isPct) {
-        return normMinus(getNf({ style: 'percent', minimumFractionDigits: d, maximumFractionDigits: d }).format(v / 100));
-      }
-      if (compact || Math.abs(v) >= 1e12 || (Math.abs(v) >= 1e10 && isUsd)) {
-        return normMinus(getNf({ notation: 'compact', compactDisplay: 'long', minimumFractionDigits: d, maximumFractionDigits: d }).format(v));
-      }
-      return normMinus(getNf({ minimumFractionDigits: d, maximumFractionDigits: d }).format(v));
-    }
-    if (isPct) {
-      if (v === 0) return normMinus(getNf({ style: 'percent', maximumFractionDigits: 0 }).format(0));
-      if (Math.abs(v) < 0.001) {
-        const b = normMinus(getNf({ style: 'percent', minimumFractionDigits: 3, maximumFractionDigits: 3 }).format((v > 0 ? 0.001 : -0.001) / 100));
-        return v > 0 ? `< ${b}` : `> ${b}`;
-      }
-      if (Math.abs(v) < 0.01) return normMinus(getNf({ style: 'percent', minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(v / 100));
-      if (Math.abs(v) < 0.1) return normMinus(getNf({ style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v / 100));
-      return normMinus(getNf({ style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v / 100));
-    }
-    if (Math.abs(v) >= 1e12) {
-      return normMinus(getNf({ notation: 'compact', compactDisplay: 'long', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v));
-    }
-    if (Math.abs(v) >= 1e10 && isUsd) {
-      return normMinus(getNf({ notation: 'compact', compactDisplay: 'long', minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v));
-    }
-    if (Number.isInteger(v) || Math.abs(v) >= 100) {
-      return normMinus(getNf({ maximumFractionDigits: 0 }).format(Math.round(v)));
-    }
-    if (isDollarsPerPerson) {
-      return normMinus(getNf({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v));
-    }
-    if (Math.abs(v) > 0 && Math.abs(v) < 0.0001) {
-      const b = normMinus(getNf({ minimumFractionDigits: 4, maximumFractionDigits: 4 }).format(v > 0 ? 0.0001 : -0.0001));
-      return v > 0 ? `< ${b}` : `> ${b}`;
-    }
-    if (Math.abs(v) > 0 && Math.abs(v) < 0.01) {
-      return normMinus(getNf({ minimumFractionDigits: 0, maximumFractionDigits: 4 }).format(v));
-    }
-    if (Math.abs(v) > 0 && Math.abs(v) < 0.1) {
-      return normMinus(getNf({ minimumFractionDigits: 0, maximumFractionDigits: 3 }).format(v));
-    }
-    if (Math.abs(v) > 0 && Math.abs(v) < 1) {
-      return normMinus(getNf({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v));
-    }
-    return normMinus(getNf({ minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v));
+  if ((req.numbers ?? []).length) {
+    throw new Error('Choose numerical precision before localization; send canonical_numbers');
+  }
+  const numbers = [];
+  // Precision is chosen once in Python, before localization. In particular,
+  // Math.round and ICU's half-expand must not re-round a Python half-even tie.
+  const literalNumber = (raw) => {
+    const [whole, fraction] = raw.split('.');
+    let integer = normMinus(getNf({ maximumFractionDigits: 0 }).format(BigInt(whole)));
+    if (whole.startsWith('-') && BigInt(whole) === 0n) integer = '-' + integer;
+    // Apply grouping and decimal separators only; fractional digits have already
+    // been selected and rounded. No floating-point percentage division here.
+    return integer + (fraction === undefined ? '' : decimalSep + fraction);
   };
+  const shift = (raw, places) => {
+    const negative = raw.startsWith('-');
+    const [whole, fraction = ''] = raw.replace(/^-/, '').split('.');
+    let digits = whole + fraction;
+    let point = whole.length + places;
+    if (point <= 0) { digits = '0'.repeat(1 - point) + digits; point = 1; }
+    if (point >= digits.length) digits += '0'.repeat(point - digits.length);
+    const integer = digits.slice(0, point).replace(/^0+(?=\d)/, '') || '0';
+    const tail = digits.slice(point).replace(/0+$/, '');
+    return (negative ? '-' : '') + integer + (tail ? '.' + tail : '');
+  };
+  const canonicalNumbers = (req.canonical_numbers ?? []).map((s) => {
+    const m = /^(<|>)?\s*(-?[\d,.]+)(%| trillion| billion)?$/.exec(s);
+    if (!m) throw new Error(`Invalid canonical number: ${s}`);
+    const raw = m[2].replace(/,/g, '');
+    const suffix = m[3] ?? '';
+    const prefix = m[1] ? `${m[1]} ` : '';
+    if (suffix === '%') {
+      const parts = getNf({style: 'percent'}).formatToParts(1);
+      const last = parts.findLastIndex(p => ['integer','group','decimal','fraction'].includes(p.type));
+      const first = parts.findIndex(p => p.type === 'integer');
+      return prefix + parts.slice(0, first).map(p=>p.value).join('') + literalNumber(raw) + parts.slice(last+1).map(p=>p.value).join('');
+    }
+    if (suffix === ' trillion' || suffix === ' billion') {
+      const exponent = suffix === ' trillion' ? 12 : 9;
+      const quantity = Number(raw) * 10**exponent;
+      const parts = getNf({notation: 'compact', compactDisplay: 'long', maximumFractionDigits: 12}).formatToParts(Math.abs(quantity));
+      const coefficient = Number(parts.filter(p=>['integer','decimal','fraction'].includes(p.type)).map(p=>p.type === 'decimal' ? '.' : p.value).join(''));
+      const localPower = Math.round(Math.log10(Math.abs(quantity) / coefficient));
+      const last = parts.findLastIndex(p => ['integer','group','decimal','fraction'].includes(p.type));
+      return prefix + literalNumber(shift(raw, exponent-localPower)) + parts.slice(last+1).map(p=>p.value).join('');
+    }
+    return prefix + literalNumber(raw);
+  });
 
-  const numbers = Array.isArray(req.numbers) ? req.numbers.map(fmtOne) : [];
   const listSep = lang.split('-')[0] === 'ja' ? '、' : ', ';
   console.log(JSON.stringify({
     date,
@@ -103,6 +100,7 @@ function runBatch(req) {
     list_sep: listSep,
     territories,
     numbers,
+    canonical_numbers: canonicalNumbers,
   }));
 }
 

@@ -294,12 +294,13 @@ def _release_ms() -> int:
 
 
 run_case("llms", "untouched copy", False, build_llms.check)
-run_case("llms", "llms.txt with a stale count (184 -> 999)", True, build_llms.check,
-         lambda r: edit(r, "llms.txt", "184 questions", "999 questions"))
+_AXES = json.loads((ROOT / "src/facts.json").read_text(encoding="utf-8"))["axes"]
+run_case("llms", "llms.txt with a stale count", True, build_llms.check,
+         lambda r: edit(r, "llms.txt", f"{_AXES} questions", "999 questions"))
 run_case("llms", "llms.txt with launch-dependent phrase (launch notification signup)", True, build_llms.check,
          lambda r: edit(r, "llms.txt", "and FAQ.", "FAQ, and launch notification signup."))
 run_case("llms", "src/facts.json count changed without rebuilding llms.txt", True, build_llms.check,
-         lambda r: edit(r, "src/facts.json", '"axes": 184', '"axes": 185'))
+         lambda r: edit(r, "src/facts.json", f'"axes": {_AXES}', f'"axes": {_AXES + 1}'))
 run_case("llms", "src/launch.js date moved without rebuilding llms.txt", True, build_llms.check,
          lambda r: edit(r, "src/launch.js", f"RELEASE_UTC_MS = {_release_ms()};",
                         f"RELEASE_UTC_MS = {_release_ms() + 86_400_000};")

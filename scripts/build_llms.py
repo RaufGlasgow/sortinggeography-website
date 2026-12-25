@@ -84,27 +84,49 @@ def render(root: pathlib.Path = ROOT) -> str:
     return "\n".join(lines) + "\n"
 
 
+def render_lang(lang: str, root: pathlib.Path = ROOT) -> str:
+    if lang == "en":
+        return render(root)
+    i18n = build_features.site_i18n
+    s = i18n.strings(lang, root)
+    facts = build_features.load_facts(root)
+    scope = i18n.fill(s["answersHowItPlaysFacts"], axes=str(facts["axes"]), countries=str(facts["countries"]), datasetVersion=facts["dataset_version"], languages=str(len(facts["languages"])))
+    prefix = SITE + "/" + i18n.folder(lang)
+    return (f"# Sorting Geography\n\n> {s['metaDescription']}\n\n"
+            f"{scope}\n\n`{facts['dataset_version']}`\n\n"
+            f"- [{s['navDataSources']}]({prefix}credits.html)\n"
+            f"- [{s['navSupport']}]({prefix}support/)\n"
+            f"- [{s['answersRelatedTitle']}]({prefix}answers/offline-geography-quiz-app/)\n")
+
+
+def languages(root: pathlib.Path) -> list[str]:
+    return ["en", *build_features.site_i18n.published(root)]
+
+
 def check(root: pathlib.Path = ROOT) -> list[str]:
     bad: list[str] = []
-    llms_path = root / "llms.txt"
-    if not llms_path.is_file():
-        return ["llms.txt is missing; run scripts/build_llms.py"]
-    actual = llms_path.read_text(encoding="utf-8")
-    for pat in LAUNCH_DEPENDENT_PHRASES:
-        if pat.search(actual):
-            bad.append(f"llms.txt contains launch-dependent phrase matching {pat.pattern!r}")
-    expected = render(root)
-    if actual != expected:
-        bad.append("llms.txt is stale or hand-edited (counts, date or text differ from sources); run scripts/build_llms.py")
+    for lang in languages(root):
+        llms_path = root / build_features.site_i18n.folder(lang) / "llms.txt"
+        if not llms_path.is_file():
+            bad.append(f"{llms_path.relative_to(root)} is missing; run scripts/build_llms.py")
+            continue
+        actual = llms_path.read_text(encoding="utf-8")
+        for pat in LAUNCH_DEPENDENT_PHRASES:
+            if pat.search(actual):
+                bad.append(f"{llms_path.relative_to(root)} contains launch-dependent phrase matching {pat.pattern!r}")
+        if actual != render_lang(lang, root):
+            bad.append(f"{llms_path.relative_to(root)} is stale or hand-edited (counts, date or text differ from sources); run scripts/build_llms.py")
     return bad
 
 
 def build(root: pathlib.Path = ROOT) -> None:
-    content = render(root)
-    llms_path = root / "llms.txt"
-    if not llms_path.exists() or llms_path.read_text(encoding="utf-8") != content:
-        llms_path.write_text(content, encoding="utf-8")
-        print("wrote llms.txt")
+    for lang in languages(root):
+        content = render_lang(lang, root)
+        llms_path = root / build_features.site_i18n.folder(lang) / "llms.txt"
+        llms_path.parent.mkdir(parents=True, exist_ok=True)
+        if not llms_path.exists() or llms_path.read_text(encoding="utf-8") != content:
+            llms_path.write_text(content, encoding="utf-8")
+            print(f"wrote {llms_path.relative_to(root)}")
 
 
 if __name__ == "__main__":

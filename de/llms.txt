@@ -1,0 +1,11 @@
+# Sorting Geography
+
+> Ein Geografie-Spiel für Android und iOS. Fünf Länder, eine Frage, eine richtige Reihenfolge. Jede Zahl ist echt und stammt aus einer genannten Primärquelle.
+
+In jedem Spiel bekommst du fünf Länder und einen echten Messwert aus 183 Fragen und 195 Ländern (Datensatz v100), in 9 Sprachen. Du ziehst die Länder in die richtige Reihenfolge und siehst die echten Zahlen auf demselben Spielfeld. Jede Zahl stammt aus einer benannten Primärquelle auf der Seite <a href="credits.html">Datenquellen</a>.
+
+`v100`
+
+- [Datenquellen](https://sortinggeography.com/de/credits.html)
+- [Support](https://sortinggeography.com/de/support/)
+- [Mehr von Sorting Geography](https://sortinggeography.com/de/answers/offline-geography-quiz-app/)

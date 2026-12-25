@@ -1,0 +1,11 @@
+# Sorting Geography
+
+> Een geografiespel voor Android en iOS. Vijf landen, één vraag, één juiste volgorde. Elk cijfer is echt, uit een genoemde primaire bron.
+
+Elke ronde krijg je vijf landen en één echt gemeten feit uit 183 vragen en 195 landen (dataset v100), in 9 talen. Je sleept ze op volgorde en ziet de echte cijfers op hetzelfde bord. Elk getal komt uit één genoemde primaire bron op de pagina <a href="credits.html">databronnen</a>.
+
+`v100`
+
+- [Gegevensbronnen](https://sortinggeography.com/nl/credits.html)
+- [Ondersteuning](https://sortinggeography.com/nl/support/)
+- [Meer van Sorting Geography](https://sortinggeography.com/nl/answers/offline-geography-quiz-app/)

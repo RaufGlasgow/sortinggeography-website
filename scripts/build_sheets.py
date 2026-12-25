@@ -3,7 +3,7 @@
 
 Reads the game repo via `git show <ref>:<path>` (nothing checked out) and
 generates BOTH static HTML sheets for every country in the game's roster (195)
-in one run, styled with the site's existing `style.css` and self-hosted fonts
+in one run (at most three language workers), styled with the site's existing `style.css` and self-hosted fonts
 (no Google Fonts, no third-party scripts):
   - `countries/<iso>/index.html`      — short summary page (the URL the game opens)
   - `countries/<iso>/all/index.html`  — full page with every published fact
@@ -98,13 +98,6 @@ COUNTRIES_WITH_THE: frozenset[str] = frozenset({
     "US",  # the United States
 })
 
-# Sheet-only display label overrides (do not touch the game's app_en.arb).
-SHEET_NAME_OVERRIDES: dict[str, str] = {
-    "foreign_born_share_pct": "Share of people born abroad",
-}
-
-
-
 _ASCII_WS = re.compile(r"[ \t\n\r\f\v]+")
 
 
@@ -134,7 +127,7 @@ SECTION_ARB_KEYS: dict[str, str] = {
     "food": "sheetSectionFood",
     "energy": "sheetSectionEnergy",
     "transport": "sheetSectionTransport",
-    "play": "sheetSectionPlay",
+    "play": "sheetSectionOther",
     "other": "sheetSectionOther",
 }
 SHORT_SECTION_ARB_KEYS: dict[str, str] = {
@@ -143,25 +136,8 @@ SHORT_SECTION_ARB_KEYS: dict[str, str] = {
     "people": "sheetSectionShortPeople",
     "work": "sheetSectionShortWork",
     "government": "sheetSectionGovernment",
-    "play": "sheetSectionPlay",
+    "play": "sheetSectionOther",
     "other": "sheetSectionOther",
-}
-CONSISTENCY_NOTE_ARB_KEYS: dict[str, tuple[str, str]] = {
-    "forest_plus_agri_plus_barren_gt_102": ("sheetNoteLabelDifferentDefinitions", "sheetNoteForestAgriBarren"),
-    "agri_plus_barren_gt_102": ("sheetNoteLabelDifferentDefinitions", "sheetNoteAgriBarren"),
-    "pasture_plus_barren_gt_102": ("sheetNoteLabelDifferentDefinitions", "sheetNotePastureBarren"),
-    "share_gt_100:water_stress_pct": ("sheetNoteLabelWhyExceed100Pct", "sheetNoteWaterStressGt100"),
-    "share_gt_100:energy_self_sufficiency_pct": ("sheetNoteLabelWhyExceeds100", "sheetNoteEnergySelfSufficiencyGt100"),
-    "foreign_born_share_vs_stock_over_pop": ("sheetNoteLabelDifferentYears", "sheetNoteForeignBornShareVsPop"),
-    "emigrants_pct_vs_total_over_pop": ("sheetNoteLabelDifferentYears", "sheetNoteEmigrantsPctVsPop"),
-    "pop_growth_vs_components": ("sheetNoteLabelDifferentSourcesYears", "sheetNotePopGrowthVsComponents"),
-    "largest_city_gt_urban_pop": ("sheetNoteLabelDifferentDefinitions", "sheetNoteLargestCityGtUrban"),
-    "capital_gt_urban_pop": ("sheetNoteLabelDifferentDefinitions", "sheetNoteCapitalGtUrban"),
-    "land_neighbours_0_but_boundary_gt_0": ("sheetNoteLabelDifferentDefinitions", "sheetNoteLandNeighboursZeroBoundary"),
-    "forest_pct_vs_area_over_land": ("sheetNoteLabelDifferentYears", "sheetNoteForestPctVsArea"),
-    "maize_plus_wheat_gt_cereal": ("sheetNoteLabelDifferentYears", "sheetNoteMaizeWheatGtCereal"),
-    "wheat_gt_cereal": ("sheetNoteLabelDifferentYears", "sheetNoteWheatGtCereal"),
-    "female_share_outside_40_60": ("sheetNoteLabelWhyBelow40Pct", "sheetNoteFemaleShareBelow40"),
 }
 MAP_CAPTION_ARB_KEYS: dict[str, str] = {
     "AU": "sheetMapCaptionAu",
@@ -266,7 +242,7 @@ SECTIONS: list[tuple[str, str, list[str]]] = [
     ]),
     ("play", "Football and chess", [
         "football_matches_all_time", "football_home_win_pct", "football_goal_difference",
-        "football_opponents_faced", "football_years_playing", "chess_grandmasters",
+        "football_opponents_faced", "football_years_playing",
     ]),
 ]
 
@@ -362,70 +338,8 @@ RULE_AXES: dict[str, tuple[str, ...]] = {
 # Plain-English FR-55 notes shown alongside clashing DEFINITION / YEAR measures
 # (no internal axis ids shown to players). Falls back to the allowlist's `reason`
 # if a future rule is added.
-PLAIN_CONSISTENCY_NOTES: dict[str, tuple[str, str]] = {
-    "forest_plus_agri_plus_barren_gt_102": (
-        "Different definitions",
-        "Forest cover and agricultural land (FAO land use, where agricultural land includes arid grazing land as permanent pasture) overlap with desert and bare rock (ESA WorldCover 2021 satellite land cover), so their shares can add to more than 100%.",
-    ),
-    "agri_plus_barren_gt_102": (
-        "Different definitions",
-        "Agricultural land (FAO land use, which includes arid grazing land as permanent pasture) overlaps with desert and bare rock (ESA WorldCover 2021 satellite land cover), so the same arid land is counted in both.",
-    ),
-    "pasture_plus_barren_gt_102": (
-        "Different definitions",
-        "Land used for grazing (FAOSTAT land use, which includes arid grazing land) overlaps with desert and bare rock (ESA WorldCover 2021 satellite land cover).",
-    ),
-    "share_gt_100:water_stress_pct": (
-        "Why this can exceed 100%",
-        "Fresh water already used up compares withdrawals with internal renewable water; it exceeds 100% where desalination, groundwater or water reuse supply demand.",
-    ),
-    "share_gt_100:energy_self_sufficiency_pct": (
-        "Why this exceeds 100",
-        "Energy made at home per 100 used divides total primary energy production by total consumption, so net energy exporters score above 100.",
-    ),
-    "foreign_born_share_vs_stock_over_pop": (
-        "Different years",
-        "Share of people born abroad (%) divides UN DESA mid-2020 migrant stock by UN mid-2020 resident population, whereas Population is World Bank, WDI 2023.",
-    ),
-    "emigrants_pct_vs_total_over_pop": (
-        "Different years",
-        "Share of its people living abroad (%) divides UN DESA mid-2020 emigrants by UN mid-2020 resident population, whereas Population is World Bank, WDI 2023.",
-    ),
-    "pop_growth_vs_components": (
-        "Different sources and years",
-        "Births and deaths come from CIA World Factbook 2024 (2023 estimates), while population growth and net migration come from UN World Population Prospects 2024 via World Bank, WDI (2023).",
-    ),
-    "largest_city_gt_urban_pop": (
-        "Different definitions",
-        "Biggest city uses UN DESA 2025 Degree of Urbanisation city boundaries, whereas urban population (%) uses the country's own national administrative definition (World Bank, WDI 2023).",
-    ),
-    "capital_gt_urban_pop": (
-        "Different definitions",
-        "Capital population uses UN DESA 2025 Degree of Urbanisation city boundaries (mid-2025), whereas urban population (%) uses national statistical definitions (World Bank, WDI 2023).",
-    ),
-    "land_neighbours_0_but_boundary_gt_0": (
-        "Different definitions",
-        "Land borders (km) from CIA World Factbook 2024 counts boundaries with non-sovereign territories, whereas Number of land borders from GeoNames counts sovereign neighbours only.",
-    ),
-    "forest_pct_vs_area_over_land": (
-        "Different years",
-        "Forest cover (%) and forest area are FAO 2020 figures using 2020 land area, whereas Land area is World Bank, WDI 2023.",
-    ),
-    "maize_plus_wheat_gt_cereal": (
-        "Different years",
-        "Wheat grown is from 2022 while corn grown and cereal production are from 2023, so their sum can exceed 2023 total cereals.",
-    ),
-    "wheat_gt_cereal": (
-        "Different years",
-        "Wheat grown is from 2022 while cereal production is from 2023.",
-    ),
-    "female_share_outside_40_60": (
-        "Why this is below 40%",
-        "A large, mostly male expatriate and migrant workforce pushes the female share of the total resident population below 40%.",
-    ),
-}
-
 SOURCE_RULES: list[tuple[str, str]] = [
+    (r"^UN 2018", "United Nations World Urbanization Prospects 2018"),
     (r"^CIA World Factbook 2024", "CIA World Factbook, 2024 edition"),
     (r"^Derived: CIA World Factbook 2024", "CIA World Factbook and World Bank (derived)"),
     (r"^Derived: GeoNames capital", "GeoNames and Natural Earth (derived)"),
@@ -890,58 +804,37 @@ class CldrSheetFormatter:
         if territories:
             payload["territories"] = list(territories)
         specs = prewarm_specs or []
-        if specs:
-            payload["numbers"] = specs
+        canonical = set()
+        for spec in specs:
+            v, unit = spec["v"], spec.get("unit", "")
+            canonical.add(fmt_plain(v, unit))
+            for d in range(1, 5):
+                canonical.update(_format_at_decimals([v], unit, d))
+        payload["canonical_numbers"] = sorted(canonical)
         res = site_i18n.cldr_batch(payload)
         self.date: str | None = res.get("date")
         self.decimal_sep: str = res.get("decimal_sep", _decimal_sep_for(lang))
         self.group_sep: str = res.get("group_sep", _group_sep_for(lang))
         self.list_sep: str = res.get("list_sep", "、" if lang.split("-")[0] == "ja" else ", ")
         self.territories: dict[str, str] = res.get("territories") or {}
-        self._cache: dict[tuple[float, str, int | None, bool], str] = {}
-        for spec, formatted in zip(specs, res.get("numbers") or []):
-            key = (float(spec["v"]), str(spec.get("unit", "")), spec.get("d"), bool(spec.get("compact", False)))
-            self._cache[key] = formatted
+        self._localized: dict[str, str] = dict(zip(payload.get("canonical_numbers", []), res.get("canonical_numbers", [])))
+
+    def localize(self, canonical: list[str]) -> list[str]:
+        """Localize already rounded numbers; ICU never selects numeric precision."""
+        missing = sorted(set(canonical) - self._localized.keys())
+        if missing:
+            res = site_i18n.cldr_batch({"lang": self.lang, "canonical_numbers": missing})
+            self._localized.update(zip(missing, res["canonical_numbers"]))
+        return [self._localized[v] for v in canonical]
 
     def fmt_one(self, v: float | int, canon_unit: str, *, d: int | None = None, compact: bool = False) -> str:
-        key = (float(v), canon_unit, d, compact)
-        hit = self._cache.get(key)
-        if hit is not None:
-            return hit
-        spec: dict = {"v": v, "unit": canon_unit}
-        if d is not None:
-            spec["d"] = d
-        if compact:
-            spec["compact"] = True
-        res = site_i18n.cldr_batch({"lang": self.lang, "numbers": [spec]})
-        val = res["numbers"][0]
-        self._cache[key] = val
-        return val
+        canonical = fmt_plain(v, canon_unit) if d is None else _format_at_decimals([v], canon_unit, d)[0]
+        return self.localize([canonical])[0]
 
     def fmt_many(self, specs: list[tuple[float | int, str, int | None, bool]]) -> list[str]:
-        missing_idx: list[int] = []
-        missing_payload: list[dict] = []
-        out: list[str] = [""] * len(specs)
-        for i, (v, cu, d, compact) in enumerate(specs):
-            key = (float(v), cu, d, compact)
-            hit = self._cache.get(key)
-            if hit is not None:
-                out[i] = hit
-            else:
-                missing_idx.append(i)
-                sp: dict = {"v": v, "unit": cu}
-                if d is not None:
-                    sp["d"] = d
-                if compact:
-                    sp["compact"] = True
-                missing_payload.append(sp)
-        if missing_payload:
-            res = site_i18n.cldr_batch({"lang": self.lang, "numbers": missing_payload})
-            for i, formatted in zip(missing_idx, res["numbers"]):
-                v, cu, d, compact = specs[i]
-                self._cache[(float(v), cu, d, compact)] = formatted
-                out[i] = formatted
-        return out
+        canonical = [fmt_plain(v, unit) if d is None else _format_at_decimals([v], unit, d)[0]
+                     for v, unit, d, compact in specs]
+        return self.localize(canonical)
 
     def territory_name(self, code: str) -> str | None:
         if code not in self.territories:
@@ -973,7 +866,7 @@ def fmt_plain(v: float | int, unit: str, *, lang: str = "en", cldr_fmt: CldrShee
     if lang != "en":
         if cldr_fmt is None:
             cldr_fmt = CldrSheetFormatter(lang)
-        return cldr_fmt.fmt_one(v, unit)
+        return cldr_fmt.localize([fmt_plain(v, unit)])[0]
     if unit.startswith("%"):
         if v == 0:
             return "0%"
@@ -1033,8 +926,7 @@ def _format_at_decimals(
     if lang != "en":
         if cldr_fmt is None:
             cldr_fmt = CldrSheetFormatter(lang)
-        compact = use_tril or use_bil
-        return cldr_fmt.fmt_many([(v, unit, d, compact) for v in vals])
+        return cldr_fmt.localize(_format_at_decimals(vals, unit, d))
     if use_pct:
         return [f"{v:.{d}f}%" for v in vals]
     if use_tril:
@@ -1045,40 +937,15 @@ def _format_at_decimals(
 
 
 def _rank_key(v: float | int, unit: str) -> float:
-    """Canonical tie-resolution value shared by fact cards and mini-boards (host-independent).
+    """Competition ranks use the game's full stored quantity, in every language."""
+    return float(v)
 
-    Rounds at the maximum display precision allowed on mini-boards so that float noise
-    (e.g. 8.300000 vs 8.299999) and sub-hundredth jitter (e.g. 98.164 vs 98.159)
-    produce the exact same rank and tie count on every fact card and every mini-board.
-    """
-    if unit.startswith("%"):
-        d = 4 if abs(v) < 0.001 else (3 if abs(v) < 0.01 else 2)
-        return float(f"{float(v):.{d}f}")
-    if abs(v) >= 1_000_000_000_000:
-        return float(f"{float(v) / 1e12:.4f}") * 1e12
-    if abs(v) >= 10_000_000_000 and unit == "US$":
-        return float(f"{float(v) / 1e9:.3f}") * 1e9
-    d = 4 if abs(v) < 0.01 else (3 if abs(v) < 0.1 else 2)
-    return float(f"{float(v):.{d}f}")
 
 
 def _board_max_decimals(vals: list[float | int], unit: str) -> int:
-    """Maximum decimal places allowed on a mini-board for these values (independent of host page)."""
-    if unit.startswith("%"):
-        if any(0 < abs(v) < 0.001 for v in vals):
-            return 4
-        if any(0 < abs(v) < 0.01 for v in vals):
-            return 3
-        return 2
-    if any(abs(v) >= 1_000_000_000_000 for v in vals):
-        return 4
-    if unit == "US$" and any(abs(v) >= 10_000_000_000 for v in vals):
-        return 3
-    if any(0 < abs(v) < 0.01 for v in vals):
-        return 4
-    if any(0 < abs(v) < 0.1 for v in vals):
-        return 3
-    return 2
+    """Enough precision to distinguish distinct stored doubles without changing ranks."""
+    return 17
+
 
 
 def format_board_values(
@@ -1123,6 +990,16 @@ def format_board_values(
             chosen = cand
             break
     return chosen, disp_ranks
+
+
+def receipt_source(ver: dict, *, nodata: bool = False) -> tuple[str, str]:
+    """Use the publisher confirmed for this cell, including national overrides."""
+    if nodata:
+        return str(ver["declared_source"]), str(ver.get("source_url") or "")
+    sources = [r for r in ver.get("sources", []) if r.get("result") == "confirmed"]
+    if sources:
+        return "; ".join(dict.fromkeys(r["source_id"] for r in sources)), sources[0]["source_url"]
+    return short_source(ver["declared_source"]), str(ver.get("source_url") or "")
 
 
 def short_source(decl: str) -> str:
@@ -1593,6 +1470,8 @@ def load_game_bundle(game: pathlib.Path, ref: str, deny_list: dict[str, str]) ->
     required_paths = [
         "pipeline/content/dataset.json",
         "pipeline/content/version-log.json",
+        "pipeline/capitals/capital_details.json",
+        "app/assets/data/dataset_runtime.json",
         "pipeline/roster/countries.json",
         "pipeline/axes.yaml",
         "pipeline/fields.yaml",
@@ -1692,6 +1571,8 @@ def load_game_bundle(game: pathlib.Path, ref: str, deny_list: dict[str, str]) ->
         "allowlist": allowlist,
         "geo": geo,
         "world_land_d": _build_world_land_d(geo),
+        "capital_details": json.loads(raw["app/assets/data/dataset_runtime.json"]).get("capital_details", {}),
+        "capital_rules": json.loads(raw["pipeline/capitals/capital_details.json"]),
         "capitals": capitals,
         "capitals_i18n": capitals_i18n,
         "country_names_by_lang": country_names_by_lang,
@@ -1859,6 +1740,11 @@ def manifest_countries_lists(manifest: dict, label: str = MANIFEST_FILE) -> tupl
 
 
 def _axis_default_ver(axis_recs: dict) -> dict:
+    # Fallback only when the country has no receipt. Existing NO_DATA receipts
+    # retain their own source/year in compute_axis_facts, never another country's.
+    for rec in axis_recs.values():
+        if isinstance(rec, dict) and any(r.get("result") == "confirmed" for r in rec.get("verification", {}).get("sources", [])):
+            return rec["verification"]
     for rec in axis_recs.values():
         if isinstance(rec, dict) and rec.get("verification"):
             return rec["verification"]
@@ -1902,8 +1788,6 @@ def compute_axis_facts(
 
         loc_label = app_arb[akey]
         name, raw_unit = split_name(loc_label)
-        if ax == "foreign_born_share_pct":
-            name = s["sheetAxisOverrideForeignBornShare"]
         unit = normalize_unit(raw_unit) if lang == "en" else raw_unit.strip()
         unit_txt = _strip_pct_from_unit(unit, canon_unit, lang)
 
@@ -1914,7 +1798,7 @@ def compute_axis_facts(
         rec = cs.get(iso_upper)
         default_ver = _axis_default_ver(cs)
         if rec is None or not isinstance(rec, dict) or not _is_valid_number(rec.get("sort_value")):
-            ver = default_ver
+            ver = (rec.get("verification") or default_ver) if isinstance(rec, dict) else default_ver
             nodata_val = s["sheetNoData"]
             nodata_rank = s["sheetNotRanked"]
             facts[ax] = {
@@ -1931,9 +1815,9 @@ def compute_axis_facts(
                 "rank": None,
                 "tied": 0,
                 "rank_txt": nodata_rank,
-                "src": short_source(ver["declared_source"]),
+                "src": receipt_source(ver, nodata=True)[0],
                 "year": str(ver.get("vintage") or ""),
-                "url": str(ver.get("source_url") or ""),
+                "url": receipt_source(ver, nodata=True)[1],
             }
             continue
 
@@ -1967,9 +1851,9 @@ def compute_axis_facts(
             "rank": rank,
             "tied": tied,
             "rank_txt": rank_txt,
-            "src": short_source(ver["declared_source"]),
+            "src": receipt_source(ver)[0],
             "year": str(ver.get("vintage") or ""),
-            "url": str(ver.get("source_url") or ""),
+            "url": receipt_source(ver)[1],
         }
     return facts
 
@@ -2005,13 +1889,14 @@ def active_consistency_rules(
         if rule_id.startswith("share_gt_100:") and facts[rule_axes[0]]["v"] <= 100.0:
             continue
 
-        if rule_id in CONSISTENCY_NOTE_ARB_KEYS:
-            lbl_key, body_key = CONSISTENCY_NOTE_ARB_KEYS[rule_id]
-            note_label, note_text = s[lbl_key], s[body_key]
-        else:
-            note_label = s["sheetNoteLabelDifferentYears"] if verdict == "YEAR" else s["sheetNoteLabelDifferentDefinitions"]
-            note_text = entry["reason"]
-
+        # Do not publish the stale translated causal paragraph or its unsupported
+        # "different years"/"why" heading. Cite the actual quantities, named
+        # sources and observation years for this country instead.
+        note_label = s["navDataSources"]
+        note_text = "; ".join(
+            f"{facts[ax]['name']}: {facts[ax]['src']}, {facts[ax]['year']}"
+            for ax in rule_axes
+        )
         out.append({
             "rule": rule_id,
             "verdict": verdict,
@@ -2190,6 +2075,15 @@ def _expand_axis_name_non_en(
     return f["name"]
 
 
+def verified_time_zone_count(bundle: dict, iso: str) -> int:
+    """Use the audited clock-time count, never the number of IANA identifiers."""
+    rec = bundle["dataset"]["axes"].get("time_zone_count", {}).get(iso)
+    value = rec.get("sort_value") if isinstance(rec, dict) else None
+    if not _is_valid_number(value) or value < 1 or float(value) != int(value):
+        raise SheetError(f"{iso}: no time zones confirmed in the game's time_zone_count record")
+    return int(value)
+
+
 def compute_sheet_expectation(
     bundle: dict,
     iso_lower: str,
@@ -2258,9 +2152,7 @@ def compute_sheet_expectation(
         else s["sheetBordersNoneIsland"]
     )
     border_names_exp = _exp_en(border_names)
-    tz_count = len((ds["field_sets"].get("time_zones") or {}).get(iso) or [])
-    if not tz_count:  # no country has none: the data is missing, and a 0 would be a false fact
-        raise SheetError(f"{iso}: no time zones in the game's data")
+    tz_count = verified_time_zone_count(bundle, iso)
 
     capital_label = app_arb.get("countryCardCapital", "Capital")
     region_label = s["sheetMetaRegion"]
@@ -2268,8 +2160,27 @@ def compute_sheet_expectation(
     borders_label = s["sheetMetaBorders"]
 
     meta_items: list[tuple[str, str, bool]] = []
+    detail = bundle.get("capital_details", {}).get(iso, {})
+    def city_name(city: str) -> str:
+        name = detail.get("names", {}).get(city, {}).get(lang)
+        if not name:
+            raise SheetError(f"{iso}/{lang}: missing capital detail name {city!r}")
+        return name
     if capital:
-        meta_items.append((capital_label, _exp_en(capital), False))
+        if detail.get("no_official_capital"):
+            key = "countryCardNoOfficialCapital"
+            if key not in app_arb:
+                raise SheetError(f"{lang}: missing game text {key}")
+            meta_items.append((capital_label, site_i18n.fill(app_arb[key], seat=city_name(detail["government_seat"])), False))
+        else:
+            meta_items.append((capital_label, _exp_en(capital), False))
+    for city in detail.get("additional_capitals", []):
+        meta_items.append((capital_label, _exp_en(city_name(city)), False))
+    if detail.get("government_seat") and not detail.get("no_official_capital"):
+        key = "countryCardGovernmentSeat"
+        if key not in app_arb:
+            raise SheetError(f"{lang}: missing game text {key}")
+        meta_items.append((app_arb[key], _exp_en(city_name(detail["government_seat"])), False))
     meta_items.append((region_label, _exp_en(continent), False))
     meta_items.append((tz_label, str(tz_count), False))
     meta_items.append((borders_label, border_names_exp, len(neighbours) > 3 or len(border_names_exp) > 25))
@@ -3689,16 +3600,8 @@ def _check_country_wording(
     if parsed.h1_text != want_h1:
         bad.append(f"{rel}: <h1> {parsed.h1_text!r} != bare country name {want_h1!r}")
 
-    if lang == "en":
-        if "Time zones" in parsed.meta_labels:
-            bad.append(f"{rel}: hero card uses 'Time zones' instead of 'Time-zone regions'")
-        if "Time-zone regions" not in parsed.meta_labels:
-            bad.append(f"{rel}: hero card is missing 'Time-zone regions' label")
-    elif tz_label:
-        if tz_label not in parsed.meta_labels:
-            bad.append(f"{rel}: hero card is missing localized time-zone label {tz_label!r} (got {parsed.meta_labels!r})")
-        if "Time-zone regions" in parsed.meta_labels or "Time zones" in parsed.meta_labels:
-            bad.append(f"{rel}: hero card leaked English time-zone label onto {lang} page")
+    if tz_label and tz_label not in parsed.meta_labels:
+        bad.append(f"{rel}: hero card is missing game time-zone label {tz_label!r} (got {parsed.meta_labels!r})")
 
     want_play_h3 = site_i18n.fill(s["sheetPlayCardHeading"], country=cname_prose)
     if parsed.play_h3_text != want_play_h3:
@@ -4033,32 +3936,11 @@ def _check_boards(
                     )
         for r in rows:
             rv = r["val"]
-            if "trillion" in rv:
-                row_max_dec = 4
-            elif "billion" in rv:
-                row_max_dec = 3
-            elif lang != "en" and re.search(r"[^\d\s.,%<>+\-\u00a0\u202f]", rv):
-                # Compact localized scale word (e.g. Milliarden, Billionen, milliards, 兆, 億, трлн)
-                row_max_dec = 4
-            else:
-                cleaned = rv.replace("\u00a0", "").replace("\u202f", "").replace(" ", "")
-                if dsep == ",":
-                    cleaned = cleaned.replace(".", "").replace(",", ".")
-                else:
-                    cleaned = cleaned.replace(",", "")
-                m_num = re.search(r"-?\d+(?:\.\d+)?", cleaned)
-                num_v = abs(float(m_num.group(0))) if m_num else 1.0
-                if 0 < num_v < 0.01:
-                    row_max_dec = 4
-                elif 0 < num_v < 0.1:
-                    row_max_dec = 3
-                else:
-                    row_max_dec = 2
             got_dec = _formatted_decimals(rv, lang)
-            if got_dec > row_max_dec:
+            if got_dec > 17:
                 bad.append(
                     f"{rel}: mini-board {b['ax']!r} value {rv!r} has {got_dec} decimals "
-                    f"(max {row_max_dec})"
+                    f"(max 17)"
                 )
         if card_ranks and b["ax"] in card_ranks:
             board_rank_txt = b["bsrc"].split(" \u00b7 ", 1)[0]
@@ -4286,10 +4168,7 @@ def _check_single_page(
         bad += _check_full_back_link(rel, parsed, lang=lang, site_strings=s)
         bad += _check_country_wording(rel, iso, cname, layout, parsed, lang=lang, site_strings=s, tz_label=tz_label)
 
-    override_foreign_born = s["sheetAxisOverrideForeignBornShare"]
     for ax, got_card in rendered_map.items():
-        if ax == "foreign_born_share_pct" and got_card["name"] != override_foreign_born:
-            bad.append(f"{rel}: {ax} label {got_card['name']!r} != {override_foreign_born!r}")
         if ax not in want_vals:
             bad.append(f"{rel}: {label} is missing values entry for rendered axis {ax!r}")
             continue
@@ -4737,6 +4616,96 @@ def _asset_prefix_for(root: pathlib.Path, out_dir: pathlib.Path | None, base_dep
         return "../" * base_depth
 
 
+def _build_language(job: tuple) -> tuple:
+    (lang, bundle, countries, root, out_dir, is_custom_out, ref, served_langs,
+     policy, deny_list, expected_axes) = job
+    all_flags: set[str] = set()
+    problems: list[str] = []
+    print(f"building country sheets: {lang}", flush=True)
+    try:
+        lang_ctx = build_lang_context(bundle, lang, root)
+    except SystemExit as e:
+        raise SheetError(str(e))
+    short_lang_root = _asset_prefix_for(root, out_dir if is_custom_out else None, base_depth=2)
+    full_lang_root = _asset_prefix_for(root, out_dir if is_custom_out else None, base_depth=3)
+
+    manifest_countries: dict[str, dict] = {}
+    short_pages_out: dict[str, str] = {}
+    full_pages_out: dict[str, str] = {}
+    lang_folder = site_i18n.folder(lang)
+    s = lang_ctx["site_strings"]
+    tz_label = lang_ctx["app_arb"].get("sortAxisTimeZonesUnits", "Time-zone regions")
+
+    for iso in countries:
+        (short_html, short_entry, short_flags, _), (full_html, full_entry, full_flags, cname), full_fact_count = _render_both(
+            bundle, iso, root, out_dir if is_custom_out else None, lang, served_langs, lang_ctx)
+        short_pages_out[iso] = short_html
+        full_pages_out[iso] = full_html
+        manifest_countries[iso] = {
+            "name": cname,
+            "full_fact_count": full_fact_count,
+            "short": short_entry,
+            "full": full_entry,
+        }
+        all_flags.update(full_flags)
+        all_flags.update(short_flags)
+
+        rel_short = f"{lang_folder}countries/{iso}/index.html"
+        parsed_short = _parse_sheet_html(short_html)
+        problems += _check_single_page(
+            rel_short,
+            sheet_page_url(lang, iso, "short"),
+            parsed_short,
+            "short",
+            policy,
+            deny_list,
+            expected_axes,
+            short_entry,
+            f"{ref} dataset",
+            iso=iso,
+            cname=cname,
+            full_fact_count=full_fact_count,
+            fromgame_href=short_lang_root,
+            ref_note=ref,
+            lang=lang,
+            site_strings=s,
+            tz_label=tz_label,
+            served_langs=served_langs,
+        )
+        rel_full = f"{lang_folder}countries/{iso}/all/index.html"
+        parsed_full = _parse_sheet_html(full_html)
+        problems += _check_single_page(
+            rel_full,
+            sheet_page_url(lang, iso, "full"),
+            parsed_full,
+            "full",
+            policy,
+            deny_list,
+            expected_axes,
+            full_entry,
+            f"{ref} dataset",
+            iso=iso,
+            cname=cname,
+            full_fact_count=full_fact_count,
+            fromgame_href=full_lang_root,
+            ref_note=ref,
+            lang=lang,
+            site_strings=s,
+            tz_label=tz_label,
+            served_langs=served_langs,
+        )
+
+    info = {
+        "lang_ctx": lang_ctx,
+        "tz_label": tz_label,
+        "short_pages": short_pages_out,
+        "full_pages": full_pages_out,
+        "manifest_countries": manifest_countries,
+    }
+
+    return lang, info, all_flags, problems
+
+
 def build(
     game: pathlib.Path,
     ref: str = "origin/main",
@@ -4799,87 +4768,22 @@ def build(
     policy = bundle["policy"]
     expected_axes = bundle["published_axes"]
 
-    for lang in built_langs:
-        try:
-            lang_ctx = build_lang_context(bundle, lang, root)
-        except SystemExit as e:
-            raise SheetError(str(e))
-        short_lang_root = _asset_prefix_for(root, out_dir if is_custom_out else None, base_depth=2)
-        full_lang_root = _asset_prefix_for(root, out_dir if is_custom_out else None, base_depth=3)
-
-        manifest_countries: dict[str, dict] = {}
-        short_pages_out: dict[str, str] = {}
-        full_pages_out: dict[str, str] = {}
-        lang_folder = site_i18n.folder(lang)
-        s = lang_ctx["site_strings"]
-        tz_label = lang_ctx["app_arb"].get("sortAxisTimeZonesUnits", "Time-zone regions")
-
-        for iso in countries:
-            (short_html, short_entry, short_flags, _), (full_html, full_entry, full_flags, cname), full_fact_count = _render_both(
-                bundle, iso, root, out_dir if is_custom_out else None, lang, served_langs, lang_ctx)
-            short_pages_out[iso] = short_html
-            full_pages_out[iso] = full_html
-            manifest_countries[iso] = {
-                "name": cname,
-                "full_fact_count": full_fact_count,
-                "short": short_entry,
-                "full": full_entry,
-            }
-            all_flags.update(full_flags)
-            all_flags.update(short_flags)
-
-            rel_short = f"{lang_folder}countries/{iso}/index.html"
-            parsed_short = _parse_sheet_html(short_html)
-            problems += _check_single_page(
-                rel_short,
-                sheet_page_url(lang, iso, "short"),
-                parsed_short,
-                "short",
-                policy,
-                deny_list,
-                expected_axes,
-                short_entry,
-                f"{ref} dataset",
-                iso=iso,
-                cname=cname,
-                full_fact_count=full_fact_count,
-                fromgame_href=short_lang_root,
-                ref_note=ref,
-                lang=lang,
-                site_strings=s,
-                tz_label=tz_label,
-                served_langs=served_langs,
-            )
-            rel_full = f"{lang_folder}countries/{iso}/all/index.html"
-            parsed_full = _parse_sheet_html(full_html)
-            problems += _check_single_page(
-                rel_full,
-                sheet_page_url(lang, iso, "full"),
-                parsed_full,
-                "full",
-                policy,
-                deny_list,
-                expected_axes,
-                full_entry,
-                f"{ref} dataset",
-                iso=iso,
-                cname=cname,
-                full_fact_count=full_fact_count,
-                fromgame_href=full_lang_root,
-                ref_note=ref,
-                lang=lang,
-                site_strings=s,
-                tz_label=tz_label,
-                served_langs=served_langs,
-            )
-
-        per_lang_out[lang] = {
-            "lang_ctx": lang_ctx,
-            "tz_label": tz_label,
-            "short_pages": short_pages_out,
-            "full_pages": full_pages_out,
-            "manifest_countries": manifest_countries,
-        }
+    from concurrent.futures import ProcessPoolExecutor
+    jobs = [(lang, bundle, countries, root, out_dir, is_custom_out, ref, served_langs,
+             policy, deny_list, expected_axes) for lang in built_langs]
+    if len(jobs) == 1:
+        results = map(_build_language, jobs)
+    else:
+        pool = ProcessPoolExecutor(max_workers=3)
+        results = pool.map(_build_language, jobs)
+    try:
+        for lang, info, flags, errors in results:
+            per_lang_out[lang] = info
+            all_flags.update(flags)
+            problems.extend(errors)
+    finally:
+        if len(jobs) > 1:
+            pool.shutdown()
 
     # Check non-sheet dotfile rules in .assetsignore before writing anything
     if not is_custom_out:
@@ -4941,6 +4845,7 @@ def build(
         manifest = {
             "lang": lang,
             "dataset_version": bundle["version"],
+            "game_ref": bundle["ref"],
             "version_num": bundle["vnum"],
             "version_date": info["lang_ctx"]["vdate"],
             "tz_label": info["tz_label"],

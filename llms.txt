@@ -4,7 +4,7 @@
 
 Sorting Geography is a free geography game for phones and tablets on Android and iOS, published by Empty Cup Media LLC. Each round gives five countries and one measure, such as coastline, population, or highest point. Players rank the five countries from highest to lowest, confirm their order, and see the real values and score on the same board.
 
-- Scope: 184 questions across 195 countries (dataset v096), in English, German, Dutch, Portuguese (Portugal), Spanish (Latin America), French, Japanese, Italian and Russian.
+- Scope: 183 questions across 195 countries (dataset v100), in English, German, Dutch, Portuguese (Portugal), Spanish (Latin America), French, Japanese, Italian and Russian.
 - Modes: Endless play across five difficulty levels (Beginner to Expert) and a Daily quiz (one shared puzzle per day for everyone, ad-free).
 - Price and access: Free on Android and iOS, works offline, no account or sign-in required. Endless play shows occasional non-personalised ads between puzzles; the Daily never shows ads.
 - Launch: any day now, once the app stores approve it (no date set yet).
@@ -16,7 +16,7 @@ Sorting Geography is a free geography game for phones and tablets on Android and
 - [Support](https://sortinggeography.com/support/): Contact email (support@sortinggeography.com) and answers to common questions.
 - [Privacy](https://sortinggeography.com/privacy/): Plain-language details on on-device progress, non-personalised ads, anonymous usage statistics, and zero website trackers.
 - [Press kit](https://sortinggeography.com/press/): Fact sheet, game description, data methodology, app icon, and press contact.
-- [Data sources](https://sortinggeography.com/credits.html): Full attribution and links for all 184 measures (World Bank, United Nations, FAO, Natural Earth, CIA World Factbook archive, and more).
+- [Data sources](https://sortinggeography.com/credits.html): Full attribution and links for all 183 measures (World Bank, United Nations, FAO, Natural Earth, CIA World Factbook archive, and more).
 - [Terms](https://sortinggeography.com/terms/): Plain-language rules for playing Sorting Geography.
 
 ## Questions

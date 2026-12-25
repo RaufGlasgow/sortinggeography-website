@@ -1,0 +1,11 @@
+# Sorting Geography
+
+> AndroidおよびiOS向けの地理ゲーム。5つの国、1つの問い、正解の順序は1つ。すべての数値は明記された一次資料に基づいています。
+
+各ラウンドでは、5つの国と1つの実測データが出題されます。全183問、195か国（データセットv100）を収録し、9言語に対応しています。ドラッグして順番に並べ替えると、同じボード上で実際の数値を確認できます。どの数値も、それぞれ<a href="credits.html">データ出典</a>ページに明記された1つの一次情報源に基づいています。
+
+`v100`
+
+- [データ出典](https://sortinggeography.com/ja/credits.html)
+- [サポート](https://sortinggeography.com/ja/support/)
+- [Sorting Geographyの関連ページ](https://sortinggeography.com/ja/answers/offline-geography-quiz-app/)

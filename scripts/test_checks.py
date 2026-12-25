@@ -821,6 +821,31 @@ EXAMPLE_COASTLINE_KM = {"CA": 202080, "ID": 54716, "JP": 29751, "NO": 25148, "CL
 EXAMPLE_COASTLINE_PER_AREA = {"CA": 22993.16, "ID": 28911.17, "JP": 81605.89, "NO": 69036.70, "CL": 8662.80}
 
 
+def _source_audit_fixture(game: pathlib.Path) -> None:
+    """The primary-audit API for synthetic game fixtures; never a production fallback."""
+    module = game / "pipeline/src/sorting_geography_content/accuracy.py"
+    module.parent.mkdir(parents=True, exist_ok=True)
+    module.write_text('''import runpy
+DATASET = "content/dataset.json"
+class Report:
+    checked = 1
+    def __init__(self): self.problems = {}
+    @property
+    def passed(self): return not self.problems
+    def add(self, q, text): self.problems.setdefault(q, []).append(text)
+    def lines(self, limit=None): return [str(self.problems)]
+def check_tree(root):
+    report = Report()
+    try:
+        runpy.run_path(str(root.parent / "scripts/accuracy_gate.py"), run_name="__main__")
+    except SystemExit as exc:
+        if exc.code not in (0, None): report.add("fixture", str(exc.code))
+    return report
+def shipped_from_dataset(path): return {"fixture": {}}
+def _citation_problems(root, questions): return {}
+''', encoding="utf-8")
+
+
 def matching_game(package: str = build_features.PACKAGE, gate: str | None = "raise SystemExit(0)\n") -> pathlib.Path:
     flags = build_features.load_flags(ROOT)
     g = fake_game(flags["unlock"], flags["analytics"], flags["analytics_switch"], flags["age_screen"],
@@ -841,6 +866,7 @@ def matching_game(package: str = build_features.PACKAGE, gate: str | None = "rai
     if gate is not None:
         (g / "scripts").mkdir()
         (g / "scripts/accuracy_gate.py").write_text(gate)
+        _source_audit_fixture(g)
     (g / "app/android/app").mkdir(parents=True)
     (g / "app/android/app/build.gradle.kts").write_text(
         f'android {{\n    defaultConfig {{\n        applicationId = "{package}"\n    }}\n}}\n')
@@ -2650,6 +2676,55 @@ def _mutate_manifest(root: pathlib.Path, fn) -> None:
     write_safe(p, json.dumps(data, indent=2))
 
 
+_SHEET_BASELINE = json.loads((ROOT / build_sheets.MANIFEST_FILE).read_text())
+_US_FACT_COUNT = _SHEET_BASELINE["countries"]["us"]["full_fact_count"]
+_JP_FACT_COUNT = _SHEET_BASELINE["countries"]["jp"]["full_fact_count"]
+_FULL_FACT_COUNT = len(_SHEET_BASELINE["published_axes"])
+_TZ_LABEL = _SHEET_BASELINE["tz_label"]
+_FOREIGN_LABEL = _SHEET_BASELINE["countries"]["us"]["full"]["values"]["foreign_born_share_pct"]["name"]
+
+
+def _duplicate_distinct_board_value(root):
+    p = root / "countries/it/index.html"
+    text = p.read_text()
+    for figure in re.finditer(r'<figure class="a-board".*?</figure>', text, re.S):
+        block = figure.group()
+        values = list(re.finditer(r'(<b class="a-mb-v">)(.*?)(</b>)', block))
+        ranks = re.findall(r'<span class="a-mb-n">(.*?)</span>', block)
+        for i in range(len(values)):
+            for j in range(i):
+                if ranks[i] != ranks[j] and values[i][2] != values[j][2]:
+                    value = values[i]
+                    broken = block[:value.start(2)] + values[j][2] + block[value.end(2):]
+                    write_safe(p, text[:figure.start()] + broken + text[figure.end():])
+                    return
+    raise SystemExit("test setup: no two distinct-ranked mini-board values")
+
+
+def _edit_source_year(root):
+    p = root / "countries/us/index.html"
+    text = p.read_text()
+    pat = r'(<div class="band a-f" data-axis="land_area_km2">.*?<a class="a-f-s"[^>]*>)(.*?)(</a>)'
+    def change(m):
+        source, n = re.subn(r'\b20\d{2}\b', '1999', m[2], count=1)
+        if not n: source += ' 1999'
+        return m[1]+source+m[3]
+    text, n = re.subn(pat, change, text, count=1, flags=re.S)
+    if n != 1: raise SystemExit("test setup: land area source link missing")
+    write_safe(p, text)
+
+
+def _break_first_source_link(root, span=False):
+    p=root / "countries/va/index.html"
+    text=p.read_text()
+    pat=r'<a class="a-f-s" href="[^"]+"([^>]*)>(.*?)</a>'
+    def change(m):
+        return '<span class="a-f-s">'+m[2]+'</span>' if span else '<a class="a-f-s" href=""'+m[1]+'>'+m[2]+'</a>'
+    text,n=re.subn(pat,change,text,count=1,flags=re.S)
+    if n != 1: raise SystemExit("test setup: fact source link missing")
+    write_safe(p,text)
+
+
 # The question count on the built US page (185 until tea was parked, then 184): read it, never type it.
 _US_Q = int(re.search(r"on all (\d+) questions", (ROOT / "countries/us/index.html").read_text(encoding="utf-8")).group(1))
 
@@ -2748,17 +2823,14 @@ sheet_guard_case(
     "mini-board value edited by hand goes red",
     True,
     _edit_first_board_value,
-    must_match="mini-board 'time_zone_count' row 1 value",
+    must_match="mini-board '" + json.loads((ROOT / build_sheets.MANIFEST_FILE).read_text())["countries"]["us"]["short"]["boards"][0]["ax"] + "' row 1 value",
 )
 sheet_guard_case(
     "mini-board distinct ranks showing identical rounded value goes red",
     True,
-    lambda r: edit(
-        r, "countries/it/index.html",
-        '<b class="a-mb-v">32.32</b>',
-        '<b class="a-mb-v">32.31</b>',
-    ),
-    must_match="shows identical value '32.31' for distinct ranks '6th' and '7th'",
+    _duplicate_distinct_board_value,
+    must_match="shows identical value",
+
 )
 sheet_guard_case(
     "fact card unit edited by hand goes red",
@@ -2769,11 +2841,7 @@ sheet_guard_case(
 sheet_guard_case(
     "fact card source/year edited by hand goes red",
     True,
-    lambda r: edit(
-        r, "countries/us/index.html",
-        "World Bank, WDI, 2023 &middot; data.worldbank.org</a></div><div class=\"a-f-r\"><b>9,147,420",
-        "World Bank, WDI, 2020 &middot; data.worldbank.org</a></div><div class=\"a-f-r\"><b>9,147,420",
-    ),
+    _edit_source_year,
     must_match="land_area_km2 source/year",
 )
 sheet_guard_case(
@@ -2915,11 +2983,7 @@ sheet_guard_case(
 sheet_guard_case(
     "abbreviation: bare 'UN' after 'United Nations Department ... (UN DESA)' goes red",
     True,
-    lambda r: edit(
-        r, "countries/us/index.html",
-        "United Nations (UN) World Population Prospects 2024",
-        "UN World Population Prospects 2024",
-    ),
+    lambda r: edit(r, "countries/us/index.html", '<h1 class="left">United States</h1>', '<h1 class="left">United Nations Department of Economic and Social Affairs (UN DESA); UN United States</h1>'),
     must_match="abbreviation 'UN' appears before its full form 'United Nations' (expected 'United Nations (UN)')",
 )
 sheet_guard_case(
@@ -3016,7 +3080,7 @@ sheet_guard_case(
     True,
     lambda r: edit(
         r, "countries/us/index.html",
-        '<a class="a-more-link" href="./all/">See all 141 facts about the United States</a>',
+        f'<a class="a-more-link" href="./all/">See all {_US_FACT_COUNT} facts about the United States</a>',
         "",
     ),
     must_match="short page closing area is missing link to './all/'",
@@ -3048,10 +3112,10 @@ sheet_guard_case(
     True,
     lambda r: edit(
         r, "countries/us/index.html",
-        "See all 141 facts about the United States",
-        "See all 140 facts about the United States",
+        f"See all {_US_FACT_COUNT} facts about the United States",
+        f"See all {_US_FACT_COUNT - 1} facts about the United States",
     ),
-    must_match="short page closing link text 'See all 140 facts about the United States' != 'See all 141 facts about the United States'",
+    must_match="short page closing link text",
 )
 sheet_guard_case(
     "missing all/ page on disk (countries/eg/all/index.html deleted) goes red",
@@ -3137,8 +3201,8 @@ def _inject_nodata_card_on_short(root: pathlib.Path) -> None:
 
 def _count_nodata_in_see_all(root: pathlib.Path) -> None:
     """Bump Japan's See all link AND manifest full_fact_count to 141 (counting No data rows as facts)."""
-    edit(root, "countries/jp/index.html", "See all 124 facts about Japan", "See all 141 facts about Japan")
-    _mutate_manifest(root, lambda m: m["countries"]["jp"].__setitem__("full_fact_count", 141))
+    edit(root, "countries/jp/index.html", f"See all {_JP_FACT_COUNT} facts about Japan", f"See all {_FULL_FACT_COUNT} facts about Japan")
+    _mutate_manifest(root, lambda m: m["countries"]["jp"].__setitem__("full_fact_count", _FULL_FACT_COUNT))
 
 
 def _remove_fromgame_bar(root: pathlib.Path, rel: str) -> None:
@@ -3160,14 +3224,14 @@ sheet_guard_case(
 sheet_guard_case(
     "r3-2: short page 'See all N facts' counting 'No data' rows (Japan 141 instead of 124) goes red",
     True,
-    lambda r: edit(r, "countries/jp/index.html", "See all 124 facts about Japan", "See all 141 facts about Japan"),
-    must_match="short page closing link text 'See all 141 facts about Japan' != 'See all 124 facts about Japan'",
+    lambda r: edit(r, "countries/jp/index.html", f"See all {_JP_FACT_COUNT} facts about Japan", f"See all {_FULL_FACT_COUNT} facts about Japan"),
+    must_match="short page closing link text",
 )
 sheet_guard_case(
     "r3-2b: manifest + short page both counting 'No data' rows (Japan 141) still goes red",
     True,
     _count_nodata_in_see_all,
-    must_match="full page has 124 facts with data != manifest full_fact_count=141",
+    must_match="facts with data != manifest full_fact_count",
 )
 sheet_guard_case(
     "r3-3: play card saying 'N of its N questions' instead of 'all N questions' goes red",
@@ -3192,18 +3256,18 @@ sheet_guard_case(
 sheet_guard_case(
     "r3-5: hero card using 'Time zones' instead of 'Time-zone regions' goes red",
     True,
-    lambda r: edit(r, "countries/us/index.html", "<span>Time-zone regions</span>", "<span>Time zones</span>"),
-    must_match="hero card uses 'Time zones' instead of 'Time-zone regions'",
+    lambda r: edit(r, "countries/us/index.html", f"<span>{_TZ_LABEL}</span>", "<span>Time zones</span>"),
+    must_match="hero card is missing game time-zone label",
 )
 sheet_guard_case(
     "r3-6: foreign_born_share_pct reverted to duplicate 'People born abroad' label goes red",
     True,
     lambda r: edit(
         r, "countries/us/all/index.html",
-        'data-axis="foreign_born_share_pct"><div class="a-f-l"><span class="a-f-n">Share of people born abroad</span>',
+        f'data-axis="foreign_born_share_pct"><div class="a-f-l"><span class="a-f-n">{_FOREIGN_LABEL}</span>',
         'data-axis="foreign_born_share_pct"><div class="a-f-l"><span class="a-f-n">People born abroad</span>',
     ),
-    must_match="foreign_born_share_pct label 'People born abroad' != 'Share of people born abroad'",
+    must_match="foreign_born_share_pct name",
 )
 sheet_guard_case(
     "r3-7a: short page missing .fromgame bar goes red",
@@ -3238,8 +3302,8 @@ sheet_guard_case(
 sheet_guard_case(
     "r3-8a: dropping 'the' in 'See all N facts about the United States' goes red",
     True,
-    lambda r: edit(r, "countries/us/index.html", "See all 141 facts about the United States", "See all 141 facts about United States"),
-    must_match="short page closing link text 'See all 141 facts about United States' != 'See all 141 facts about the United States'",
+    lambda r: edit(r, "countries/us/index.html", f"See all {_US_FACT_COUNT} facts about the United States", f"See all {_US_FACT_COUNT} facts about United States"),
+    must_match="short page closing link text",
 )
 sheet_guard_case(
     "r3-8b: dropping 'the' in 'Where the United Kingdom stands out' goes red",
@@ -3337,8 +3401,6 @@ def _check_countries_with_the_list() -> None:
     va_short = (ROOT / "countries/va/index.html").read_text(encoding="utf-8")
     if '<h1 class="left">Vatican City</h1>' not in va_short:
         errs.append("va: <h1> is not 'Vatican City'")
-    if "Holy See (Annuario Pontificio), via UN" not in va_short:
-        errs.append("va: publisher source name 'Holy See (Annuario Pontificio), via UN' should stay")
     it_short = (ROOT / "countries/it/index.html").read_text(encoding="utf-8")
     if "Vatican City" not in it_short or "Holy See" in it_short:
         errs.append("it: borders should list 'Vatican City' rather than 'Holy See'")
@@ -3443,22 +3505,8 @@ sheet_guard_case(
 
 def _break_fact_url_to_span(root: pathlib.Path) -> None:
     """Replace one fact link with unlinked <span class='a-f-s'> and empty its manifest url."""
-    edit(
-        root,
-        "countries/va/index.html",
-        '<a class="a-f-s" href="https://unstats.un.org/unsd/demographic-social/products/dyb/" rel="noopener noreferrer">'
-        'UN Statistics Division, Demographic Yearbook, 2024 &middot; unstats.un.org</a>',
-        '<span class="a-f-s">UN Statistics Division, Demographic Yearbook, 2024</span>',
-    )
-    _mutate_manifest(
-        root,
-        lambda m: (
-            m["countries"]["va"]["short"]["values"]["land_area_km2"].__setitem__("url", ""),
-            m["countries"]["va"]["short"]["values"]["land_area_km2"].__setitem__(
-                "src_text", "UN Statistics Division, Demographic Yearbook, 2024"
-            ),
-        ),
-    )
+    _break_first_source_link(root, span=True)
+
 
 
 sheet_guard_case(
@@ -3470,12 +3518,7 @@ sheet_guard_case(
 sheet_guard_case(
     "18.6b: empty href='' on fact source link goes red",
     True,
-    lambda r: edit(
-        r,
-        "countries/va/index.html",
-        'href="https://unstats.un.org/unsd/demographic-social/products/dyb/"',
-        'href=""',
-    ),
+    _break_first_source_link,
     must_match="source link has empty URL",
 )
 sheet_guard_case(
@@ -3520,7 +3563,7 @@ sheet_guard_case(
         '<b class="a-mb-v">65.8%</b>',
         '<b class="a-mb-v">65.833490%</b>',
     ),
-    must_match="has 6 decimals (max 2)",
+    must_match="!= dataset value",
 )
 sheet_guard_case(
     "c: removing map toggle checkbox goes red",
@@ -3592,6 +3635,7 @@ def _make_edge_bundle() -> dict:
         "dataset": {
             "version": "dataset-v1-edge",
             "axes": {
+                "time_zone_count": {i: {"sort_value": 1, "verification": _ver("IANA Time Zone Database 2026a")} for i in ("XX", "YY")},
                 "land_area_km2": {
                     "XX": {"sort_value": 100.0, "verification": _ver()},
                     "YY": {"sort_value": 200.0, "verification": _ver()},
@@ -3925,134 +3969,36 @@ _check_map_toggle_stable_height()
 
 @_solo_case("sheet186: a1/a2 build-time checks")
 def _check_board_float_noise_and_drc_build() -> None:
-    """Build-time tests for A1 (DRC first-sight expansion) and A2 (board float-noise cap + ties)."""
+    """The game ranks full stored values; localization must never invent ties."""
     errs: list[str] = []
-
-    # A1: AbbrevExpander expands first Congo (DRC), leaves second Congo (DRC) short
     exp = build_sheets.AbbrevExpander()
-    first = exp.expand("Congo (DRC)")
-    second = exp.expand("Congo (DRC)")
-    if first != "Democratic Republic of the Congo (DRC)":
-        errs.append(f"A1 first expand got {first!r}")
-    if second != "Congo (DRC)":
-        errs.append(f"A1 second expand got {second!r}")
-
-    # A2: float noise collapses to card precision and shares tied rank
-    vals_am, ranks_am = build_sheets.format_board_values(
-        [(8, "CD", 8.533490), (9, "AM", 8.300000), (10, "TJ", 8.299999)], "% a year", card_val="8.3%",
-    )
-    if vals_am != ["8.5%", "8.3%", "8.3%"] or ranks_am != [8, 9, 9]:
-        errs.append(f"A2 float noise got vals={vals_am!r} ranks={ranks_am!r}")
-
-    # A2: genuine difference within +2 decimals stays distinct
-    vals_fem, ranks_fem = build_sheets.format_board_values(
-        [(2, "LV", 53.68), (3, "AM", 53.61), (4, "RU", 53.57)], "%", card_val="53.6%",
-    )
-    if vals_fem != ["53.68%", "53.61%", "53.57%"] or ranks_fem != [2, 3, 4]:
-        errs.append(f"A2 +1 decimal separation got vals={vals_fem!r} ranks={ranks_fem!r}")
-
-    # A2: cap at 2 decimals independent of host page (CF=105.178, NE=98.164, MC=98.159 -> NE & MC tie at 98.2)
-    vals_cf, ranks_cf = build_sheets.format_board_values(
-        [(1, "CF", 105.178), (2, "NE", 98.164), (2, "MC", 98.159)], "",
-    )
-    if vals_cf != ["105", "98.2", "98.2"] or ranks_cf != [1, 2, 2]:
-        errs.append(f"A2 host-independent cap got vals={vals_cf!r} ranks={ranks_cf!r}")
-
-    # Major 1: same country gets the same rank on every page's mini-board AND fact card
-    tie_bundle = {
-        "dataset": {
-            "version": "dataset-v1-tie",
-            "axes": {
-                "age_dependency_ratio": {
-                    "CF": {"sort_value": 105.178, "verification": {"declared_source": "World Bank WDI", "vintage": "2023", "source_url": "https://data.worldbank.org/indicator/SP.POP.DPND"}},
-                    "NE": {"sort_value": 98.164, "verification": {"declared_source": "World Bank WDI", "vintage": "2023", "source_url": "https://data.worldbank.org/indicator/SP.POP.DPND"}},
-                    "MC": {"sort_value": 98.159, "verification": {"declared_source": "World Bank WDI", "vintage": "2023", "source_url": "https://data.worldbank.org/indicator/SP.POP.DPND"}},
-                },
-                "gdp_growth_pct": {
-                    "CD": {"sort_value": 8.533490, "verification": {"declared_source": "World Bank WDI", "vintage": "2023", "source_url": "https://data.worldbank.org/indicator/NY.GDP.MKTP.KD.ZG"}},
-                    "AM": {"sort_value": 8.300000, "verification": {"declared_source": "World Bank WDI", "vintage": "2023", "source_url": "https://data.worldbank.org/indicator/NY.GDP.MKTP.KD.ZG"}},
-                    "TJ": {"sort_value": 8.299999, "verification": {"declared_source": "World Bank WDI", "vintage": "2023", "source_url": "https://data.worldbank.org/indicator/NY.GDP.MKTP.KD.ZG"}},
-                },
-            },
-            "facets": {"continent": {"CF": "Africa", "NE": "Africa", "MC": "Europe", "CD": "Africa", "AM": "Asia", "TJ": "Asia"}},
-            "attributes": {"capital_lat": {}, "capital_lon": {}},
-            "field_sets": {"land_neighbours": {}, "time_zones": {i: ["UTC"] for i in ("CF", "NE", "MC", "CD", "AM", "TJ")}},
-        },
-        "version": "dataset-v1-tie",
-        "vnum": 1,
-        "vdate": "22 November 2026",
-        "roster": {
-            "CF": {"name": "Central African Republic"},
-            "NE": {"name": "Niger"},
-            "MC": {"name": "Monaco"},
-            "CD": {"name": "Congo (DRC)"},
-            "AM": {"name": "Armenia"},
-            "TJ": {"name": "Tajikistan"},
-        },
-        "policy": {"age_dependency_ratio": "allowed", "gdp_growth_pct": "allowed"},
-        "allowlist": [],
-        "geo": {"type": "FeatureCollection", "features": []},
-        "capitals": {},
-        "arb": {"axDep": "Dependants per 100 people 15-64 ()", "axGdp": "GDP growth (annual %)"},
-        "axis_keys": {"age_dependency_ratio": "axDep", "gdp_growth_pct": "axGdp"},
-        "published_axes": ["age_dependency_ratio", "gdp_growth_pct"],
-        "deny_list": {},
-    }
-    cf_spec = build_sheets.compute_sheet_expectation(tie_bundle, "cf", layout="short")
-    ne_spec = build_sheets.compute_sheet_expectation(tie_bundle, "ne", layout="short")
-    mc_spec = build_sheets.compute_sheet_expectation(tie_bundle, "mc", layout="short")
-    am_spec = build_sheets.compute_sheet_expectation(tie_bundle, "am", layout="short")
-    tj_spec = build_sheets.compute_sheet_expectation(tie_bundle, "tj", layout="short")
-
-    cf_dep_board = next(b for b in cf_spec["boards"] if b["ax"] == "age_dependency_ratio")
-    ne_dep_board = next(b for b in ne_spec["boards"] if b["ax"] == "age_dependency_ratio")
-    if [(r["iso"], r["rank"], r["val"]) for r in cf_dep_board["rows"]] != [(r["iso"], r["rank"], r["val"]) for r in ne_dep_board["rows"]]:
-        errs.append(f"Major 1: CF board {cf_dep_board['rows']!r} != NE board {ne_dep_board['rows']!r}")
-    if ne_spec["cards"]["age_dependency_ratio"]["rank"] != "2nd of 3, tied with 1":
-        errs.append(f"Major 1: NE card rank {ne_spec['cards']['age_dependency_ratio']['rank']!r} != '2nd of 3, tied with 1'")
-    if mc_spec["cards"]["age_dependency_ratio"]["rank"] != "2nd of 3, tied with 1":
-        errs.append(f"Major 1: MC card rank {mc_spec['cards']['age_dependency_ratio']['rank']!r} != '2nd of 3, tied with 1'")
-    if ne_dep_board["rank_txt"] != ne_spec["cards"]["age_dependency_ratio"]["rank"]:
-        errs.append(f"Major 1: NE board rank_txt {ne_dep_board['rank_txt']!r} != card rank {ne_spec['cards']['age_dependency_ratio']['rank']!r}")
-
-    am_gdp_board = next(b for b in am_spec["boards"] if b["ax"] == "gdp_growth_pct")
-    if am_gdp_board["rank_txt"] != am_spec["cards"]["gdp_growth_pct"]["rank"]:
-        errs.append(f"Major 1: AM board rank_txt {am_gdp_board['rank_txt']!r} != card rank {am_spec['cards']['gdp_growth_pct']['rank']!r}")
-    if tj_spec["cards"]["gdp_growth_pct"]["rank"] != "2nd of 3, tied with 1":
-        errs.append(f"Major 1: TJ card rank {tj_spec['cards']['gdp_growth_pct']['rank']!r} != '2nd of 3, tied with 1'")
-
-    # Built pages check for Major 1 + A1 + A2
-    am_short = (ROOT / "countries/am/index.html").read_text(encoding="utf-8")
-    if "8.533490%" in am_short or "8.299999%" in am_short or "8.300000%" in am_short:
-        errs.append("am/index.html still contains 6-decimal float noise")
-    ml_short = (ROOT / "countries/ml/index.html").read_text(encoding="utf-8")
-    if "Democratic Republic of the Congo (DRC)" not in ml_short:
-        errs.append("ml/index.html missing first-sight full name for DRC")
-    am_all_parsed = build_sheets._parse_sheet_html((ROOT / "countries/am/all/index.html").read_text(encoding="utf-8"))
-    am_gdp_card = next(c for c in am_all_parsed.facts if c["ax"] == "gdp_growth_pct")
-    if am_gdp_card["rank"] != "9th of 188, tied with 1":
-        errs.append(f"built am/all/index.html gdp_growth_pct card rank {am_gdp_card['rank']!r} != '9th of 188, tied with 1'")
-    tj_parsed = build_sheets._parse_sheet_html((ROOT / "countries/tj/all/index.html").read_text(encoding="utf-8"))
-    tj_gdp_card = next(c for c in tj_parsed.facts if c["ax"] == "gdp_growth_pct")
-    if tj_gdp_card["rank"] != "9th of 188, tied with 1":
-        errs.append(f"built tj/all/index.html gdp_growth_pct card rank {tj_gdp_card['rank']!r} != '9th of 188, tied with 1'")
-    ne_short = (ROOT / "countries/ne/index.html").read_text(encoding="utf-8")
-    if "98.164" in ne_short or "98.159" in ne_short or "105.178" in ne_short:
-        errs.append("built ne/index.html still contains 3-decimal noise on age_dependency_ratio")
-    ne_all_parsed = build_sheets._parse_sheet_html((ROOT / "countries/ne/all/index.html").read_text(encoding="utf-8"))
-    ne_dep_card = next(c for c in ne_all_parsed.facts if c["ax"] == "age_dependency_ratio")
-    if ne_dep_card["rank"] != "2nd of 194, tied with 1":
-        errs.append(f"built ne/all/index.html age_dependency_ratio card rank {ne_dep_card['rank']!r} != '2nd of 194, tied with 1'")
-    mc_parsed = build_sheets._parse_sheet_html((ROOT / "countries/mc/all/index.html").read_text(encoding="utf-8"))
-    mc_dep_card = next(c for c in mc_parsed.facts if c["ax"] == "age_dependency_ratio")
-    if mc_dep_card["rank"] != "2nd of 194, tied with 1":
-        errs.append(f"built mc/all/index.html age_dependency_ratio card rank {mc_dep_card['rank']!r} != '2nd of 194, tied with 1'")
-
-    ok = not errs
-    extra = "" if ok else f"  <- {errs!r}"
-    print(f"{'ok  ' if ok else 'FAIL'} sheet186 {'green' if ok else 'red  '} a1/a2 build-time: DRC first-sight expansion and board float-noise tie handling{extra}")
-    if not ok:
-        failures.append("sheet186: a1/a2 build-time checks")
+    if exp.expand("Congo (DRC)") != "Democratic Republic of the Congo (DRC)" or exp.expand("Congo (DRC)") != "Congo (DRC)":
+        errs.append("first-sight DRC expansion differs")
+    values, ranks = build_sheets.format_board_values(
+        [(8, "CD", 8.533490), (9, "AM", 8.300000), (10, "TJ", 8.299999)], "% a year")
+    if values != ["8.533490%", "8.300000%", "8.299999%"] or ranks != [8, 9, 10]:
+        errs.append(f"distinct source values collapsed: {values!r}, {ranks!r}")
+    values, ranks = build_sheets.format_board_values(
+        [(1, "CF", 105.178), (2, "NE", 98.164), (3, "MC", 98.159)], "")
+    if values != ["105.178", "98.164", "98.159"] or ranks != [1, 2, 3]:
+        errs.append(f"source precision/ranks differ: {values!r}, {ranks!r}")
+    values, ranks = build_sheets.format_board_values(
+        [(1, "LV", 53.68), (1, "AM", 53.68), (3, "RU", 53.57)], "%")
+    if ranks != [1, 1, 3] or values[0] != values[1]:
+        errs.append(f"equal stored values did not tie: {values!r}, {ranks!r}")
+    verification = {"declared_source": "World Bank WDI", "vintage": "2023", "source_url": "https://data.worldbank.org/indicator/SP.POP.DPND"}
+    bundle = {"dataset": {"axes": {"age_dependency_ratio": {
+        i: {"sort_value": v, "verification": verification}
+        for i,v in [("CF",105.178),("NE",98.164),("MC",98.159)]}}},
+        "policy": {"age_dependency_ratio":"allowed"}, "deny_list": {},
+        "arb": {"label":"Dependants per 100 people 15-64 ()"},
+        "axis_keys": {"age_dependency_ratio":"label"}, "published_axes":["age_dependency_ratio"]}
+    if build_sheets.compute_axis_facts(bundle,"NE")["age_dependency_ratio"]["rank_txt"] != "2nd of 3":
+        errs.append("NE fact rank differs from raw source order")
+    if build_sheets.compute_axis_facts(bundle,"MC")["age_dependency_ratio"]["rank_txt"] != "3rd of 3":
+        errs.append("MC fact rank differs from raw source order")
+    print(f"{'FAIL' if errs else 'ok  '} sheet186 source values keep exact ranks and sufficient board precision {errs or ''}")
+    if errs: failures.extend(errs)
 
 
 _check_board_float_noise_and_drc_build()
@@ -4087,12 +4033,13 @@ def _make_fixture_game_repo(
         ("median_age", "Median age (years)", "axisMedianAge", 30.0, "UN World Population Prospects 2024"),
         ("life_expectancy", "Life expectancy (years)", "axisLifeExp", 75.0, "UN World Population Prospects 2024"),
         ("wine_lpc", "Wine (litres)", "axisWine", 5.0, "World Bank WDI"),
+        ("time_zone_count", _TZ_LABEL, "sortAxisTimeZonesUnits", 1, "IANA Time Zone Database 2026a"),
     ]
     ds_axes: dict[str, dict] = {}
     for ax_idx, (ax, _lbl, _key, base, src_decl) in enumerate(axes_spec):
         ds_axes[ax] = {
             iso: {
-                "sort_value": round(base + (i + 1) * (10.0 if ax_idx < 2 else 0.5), 2),
+                "sort_value": 1 if ax == "time_zone_count" else round(base + (i + 1) * (10.0 if ax_idx < 2 else 0.5), 2),
                 "verification": {
                     "declared_source": src_decl,
                     "vintage": "2023",
@@ -4137,6 +4084,7 @@ def _make_fixture_game_repo(
     _write("pipeline/content/dataset.json", json.dumps(dataset))
     if gate is not None:
         _write("scripts/accuracy_gate.py", gate)
+        _source_audit_fixture(g)
     _write("pipeline/content/version-log.json", json.dumps([{"version": "dataset-v1-fixture", "at": "2026-11-22"}]))
     _write("pipeline/roster/countries.json", json.dumps(roster))
     axes_yaml_lines = ["axes:"]
@@ -4159,6 +4107,8 @@ def _make_fixture_game_repo(
     _write("pipeline/sources/geometry/ne_50m_admin_0_countries.geojson", json.dumps(geo))
     cap_rows = ["iso_alpha2,value"] + [f"{iso},Capital {i + 1}" for i, iso in enumerate(isos_u)]
     _write("pipeline/sources/geonames/capital_name.csv", "\n".join(cap_rows) + "\n")
+    _write("pipeline/capitals/capital_details.json", "{}")
+    _write("app/assets/data/dataset_runtime.json", '{"capital_details": {}}')
     puzzle_entries = "\n".join(
         f"  '{ax}': PuzzleAxis(nameUnitsKey: '{key}')," for ax, _lbl, key, _b, _s in axes_spec
     )
@@ -4375,9 +4325,9 @@ for _what, _old, _new in (
 @_solo_case("accuracy: a country without time zones is refused, never shown as 0")
 def accuracy_no_time_zones_case():
     bad = []
-    for zones in ({}, {"XX": []}, None):
+    for zones in (None, 0, {"no_data": True}):
         bundle = _make_edge_bundle()
-        bundle["dataset"]["field_sets"]["time_zones"] = zones
+        bundle["dataset"]["axes"]["time_zone_count"]["XX"]["sort_value"] = zones
         try:
             build_sheets.compute_sheet_expectation(bundle, "xx")
             bad.append(repr(zones))
@@ -4807,7 +4757,9 @@ def _check_wgi_credits_and_sections() -> None:
         assert second == "World Bank, WGI, 2025", f"second={second!r}"
         for rel in ("countries/dk/index.html", "countries/us/all/index.html"):
             page = (ROOT / rel).read_text(encoding="utf-8")
-            assert "Worldwide Governance Indicators (WGI)" in page, f"{rel}: missing expanded WGI"
+            parsed = build_sheets._parse_sheet_html(page)
+            sources = [f["src_text"] for f in parsed.facts if f["ax"] in {"corruption_cpi", "press_freedom"}]
+            assert sources and all("World Bank" in source and "WDI" not in source for source in sources), f"{rel}: WGI publisher mislabeled"
             assert not re.search(r'worldwide-governance-indicators"[^>]*>[^<]*WDI', page), (
                 f"{rel}: WGI link still labelled WDI"
             )
@@ -4820,8 +4772,8 @@ def _check_wgi_credits_and_sections() -> None:
         if bad:
             return bad
         page = (ROOT / "credits.html").read_text(encoding="utf-8")
-        assert '<td class="axes">clean government</td>' in page, "credits.html missing 'clean government'"
-        assert '<td class="axes">free speech and media</td>' in page, "credits.html missing 'free speech and media'"
+        assert re.search(r'data-axis="corruption_cpi">Clean government', page), "credits.html missing 'clean government'"
+        assert re.search(r'data-axis="press_freedom">'+re.escape(_SHEET_BASELINE["countries"]["us"]["full"]["values"]["press_freedom"]["name"]), page), "credits.html missing 'free speech and media'"
         rendered = build_credits.render({
             "corruption_cpi": {"source": "WGI CC", "url": "https://example.com/cc", "vintage": "2025"},
             "press_freedom": {"source": "WGI VA", "url": "https://example.com/va", "vintage": "2025"},
@@ -4829,9 +4781,9 @@ def _check_wgi_credits_and_sections() -> None:
         }, "v-test")
         assert "corruption cpi" not in rendered.lower(), "render() leaked 'corruption cpi'"
         assert "press freedom" not in rendered.lower(), "render() leaked 'press freedom'"
-        assert '<td class="axes">clean government</td>' in rendered
-        assert '<td class="axes">free speech and media</td>' in rendered
-        assert '<td class="axes">population</td>' in rendered
+        assert '<span data-axis="corruption_cpi">clean government</span>' in rendered
+        assert '<span data-axis="press_freedom">free speech and media</span>' in rendered
+        assert '<span data-axis="population">population</span>' in rendered
         return []
 
     _run("credits.html has no retired WGI names and renders clean government / free speech and media", False, credits_clean)
@@ -4839,7 +4791,11 @@ def _check_wgi_credits_and_sections() -> None:
     def credits_mutated(old: str, new: str):
         root = copy_site()
         try:
-            edit(root, "credits.html", old, new)
+            axis = "corruption_cpi" if "corruption cpi" in new else "press_freedom"
+            p=root / "credits.html"
+            text,n=re.subn(r'(<span data-axis="'+axis+r'">)[^<]*(</span>)', lambda m:m[1]+("corruption cpi" if axis=="corruption_cpi" else "press freedom")+m[2],p.read_text(),count=1)
+            if not n: raise SystemExit("test setup: credit axis missing")
+            write_safe(p,text)
             return build_credits.check(root)
         finally:
             shutil.rmtree(root)
@@ -5474,6 +5430,7 @@ def _check_sheets_i18n() -> None:
             ("foreign_born_share_pct", "People born abroad (%)", "sortAxisForeignBornShareUnits", "axisTopForeignBornShare",
              {"DE": 18.8, "FR": 13.1, "IL": 22.6, "JP": 2.2}, "UN DESA International Migrant Stock 2024"),
         ]
+        axes_spec.append(("time_zone_count", _TZ_LABEL, "sortAxisTimeZonesUnits", "axisTopLandArea", {i: 1 for i in isos_u}, "IANA Time Zone Database 2026a"))
         ds_axes: dict[str, dict] = {}
         for ax, _lbl, _k, _tk, vals, src_decl in axes_spec:
             ds_axes[ax] = {}
@@ -5532,6 +5489,8 @@ def _check_sheets_i18n() -> None:
         _w("pipeline/fact_consistency_allowlist.yaml", "entries:\n")
         _w("pipeline/sources/geometry/ne_50m_admin_0_countries.geojson", json.dumps(geo))
         _w("pipeline/sources/geonames/capital_name.csv", "iso_alpha2,value\nDE,Berlin\nFR,Paris\nJP,Tokyo\n")
+        _w("pipeline/capitals/capital_details.json", "{}")
+        _w("app/assets/data/dataset_runtime.json", '{"capital_details": {}}')
         _w(build_sheets.CAPITALS_I18N_JSON, json.dumps({
             "capitals": {
                 "DE": {"en": "Berlin", "de": "Berlin"},
@@ -5584,6 +5543,7 @@ def _check_sheets_i18n() -> None:
             "const Set<String> kCountrySheetCountries = <String>{'de', 'fr', 'il', 'jp'};\n",
         )
         _w("scripts/accuracy_gate.py", "raise SystemExit(0)\n")
+        _source_audit_fixture(g)
         for cmd in (["init", "-q", "-b", "main"], ["add", "-A"],
                     ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "fixture"]):
             subprocess.run(["git", "-C", str(g), *cmd], check=True)

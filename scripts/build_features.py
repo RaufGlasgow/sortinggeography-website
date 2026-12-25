@@ -22,6 +22,7 @@ commit both.
     python3 scripts/build_features.py --check        # CI: regions current, no stray claim
     python3 scripts/build_features.py --game PATH    # BEFORE A DEPLOY: features.json
                                                       # matches the game repo's main
+    python3 scripts/build_features.py --pull-facts --game PATH --ref REF
 
 --check (CI, offline) fails when a region is stale or hand-edited, or when a
 served page names a switched-off feature outside a region ("PostHog",
@@ -890,9 +891,12 @@ def build(root: pathlib.Path = ROOT) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--pull-facts", action="store_true")
     parser.add_argument("--game", type=pathlib.Path)
     parser.add_argument("--ref")
     args = parser.parse_args()
+    if args.pull_facts and (args.game is None or args.check):
+        parser.error("--pull-facts needs --game and cannot be combined with --check")
     if args.ref is not None and args.game is None:
         parser.error("--ref needs --game")
     if args.ref is not None and not args.ref.strip():
@@ -903,6 +907,12 @@ if __name__ == "__main__":
             ref = game_accuracy.proven(game, ref)  # the home and press pages show game numbers
         except game_accuracy.NotProven as e:
             raise SystemExit(f"feature check FAILED: {e}")
+        if args.pull_facts:
+            facts = game_facts(game, ref)
+            (ROOT / "src/facts.json").write_text(json.dumps(facts, indent=2) + "\n", encoding="utf-8")
+            build()
+            print(f"ok   pulled facts from checked game commit {ref}")
+            sys.exit(0)
         real = game_features(game, ref)
         problems = (compare(load_flags(), real) + compare_facts(load_facts(), game_facts(game, ref))
                     + compare_package(game, ref) + compare_switch_labels(game, ref) + check() + todos())
