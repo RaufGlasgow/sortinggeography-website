@@ -1,75 +1,14 @@
 #!/usr/bin/env python3
-"""One-source policy tests without network, git fixtures, commits or services."""
-import json
-from pathlib import Path
-import subprocess
-import sys
-import tempfile
+"""Accuracy and display tests without network, git fixtures, commits or services."""
 import unittest
 import game_accuracy
 
-STUB = '''
-import json
-from pathlib import Path
-DATASET = 'content/dataset.json'
-class Report:
-    checked = 1
-    def __init__(self):
-        self.problems = json.loads(Path('problems.json').read_text())
-    @property
-    def passed(self): return self.checked > 0 and not self.problems
-    def add(self,q,text): self.problems.setdefault(q,[]).append(text)
-    def lines(self,limit=None): return [str(self.problems)]
-def check_tree(root): return Report()
-def shipped_from_dataset(path): return {'population': {}}
-def _citation_problems(root,questions):
-    return {'population':'citation is stale'} if Path('bad-citation').exists() and 'population' in questions else {}
-'''
 
-class SourcePolicy(unittest.TestCase):
-    def run_gate(self, problems, bad_citation=False):
-        with tempfile.TemporaryDirectory(prefix='sg-policy-') as tmp:
-            root=Path(tmp)
-            module=root/'pipeline/src/sorting_geography_content'
-            module.mkdir(parents=True)
-            (module/'accuracy.py').write_text(STUB)
-            (root/'problems.json').write_text(json.dumps(problems))
-            if bad_citation: (root/'bad-citation').touch()
-            return subprocess.run([sys.executable,'-I','-c',game_accuracy.SOURCE_GATE],
-                                  cwd=root,capture_output=True,text=True)
-    def test_one_confirmed_source_suffices(self):
-        self.assertEqual(self.run_gate({}).returncode,0)
-    def test_optional_disagreement_and_missing_second_do_not_block(self):
-        result=self.run_gate({'population':['second look [second_source_differs] XX',
-                                              'second look [not_compared] YY'],
-                              'second look':['optional record missing']})
-        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-    def test_source_failures_still_block(self):
-        for reason in ['never compared with its source (no accuracy record)',
-                       'its accuracy record is out of date',
-                       'not confirmed','publisher value differs','source file is missing']:
-            with self.subTest(reason=reason):
-                result=self.run_gate({'population':[reason,'second look [source_jump] XX']})
-                self.assertNotEqual(result.returncode,0)
-                self.assertIn(reason,result.stdout)
-    def test_optional_diagnostic_does_not_hide_bad_citation(self):
-        result=self.run_gate({'population':['second look [source_jump] XX']},True)
-        self.assertNotEqual(result.returncode,0)
-        self.assertIn('citation is stale',result.stdout)
-    def test_legacy_success_message_cannot_replace_source_records(self):
-        with tempfile.TemporaryDirectory(prefix='sg-policy-') as tmp:
-            root=Path(tmp)
-            (root/'scripts').mkdir()
-            (root/'scripts/accuracy_gate.py').write_text('raise SystemExit(0)\n')
-            result=subprocess.run([sys.executable,'-I','-c',game_accuracy.SOURCE_GATE],
-                                  cwd=root,capture_output=True,text=True)
-            self.assertNotEqual(result.returncode,0)
-            self.assertIn('audit module is missing',result.stderr)
-    def test_unavailable_audit_fails_closed(self):
-        with tempfile.TemporaryDirectory(prefix='sg-policy-') as tmp:
-            result=subprocess.run([sys.executable,'-I','-c',game_accuracy.SOURCE_GATE],
-                                  cwd=tmp,capture_output=True,text=True)
-            self.assertNotEqual(result.returncode,0)
+class GameGate(unittest.TestCase):
+    def test_the_games_own_release_check_decides(self):
+        """The website never keeps its own softer copy of the game's check."""
+        self.assertEqual(game_accuracy.GATE, 'scripts/accuracy_gate.py')
+        self.assertFalse(hasattr(game_accuracy, 'SOURCE_GATE'))
 
 class DisplayPolicy(unittest.TestCase):
     def test_timezone_header_counts_clocks_instead_of_database_identifiers(self):

@@ -4380,7 +4380,7 @@ sheet_game_fixture_case(
     list(FIXTURE_COUNTRIES),
     True,
     mutate_built=lambda r: _drop_roster_country_from_site(r, "za", drop_roster=True),
-    must_match="website set is missing roster country/countries from main: ['za']",
+    must_match="website set is missing roster country/countries from ",  # then the exact commit
 )
 sheet_game_fixture_case(
     "fixture build(): published axis (population) flipped to 'flag' raises SheetError",

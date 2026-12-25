@@ -3,7 +3,7 @@
 
     python3 scripts/game_accuracy.py --game ../Sorting-Geography [--ref origin/main]
 
-Runs the game repo's named-source audit module on exactly the
+Runs the game repo's own accuracy check (scripts/accuracy_gate.py) on exactly the
 version the website reads: the files of `ref` are unpacked into a temporary folder,
 nothing is checked out. Exit 0 only if every fact is confirmed. No skip, no override;
 a version without the check, or a check that cannot run, is a refusal.
@@ -18,38 +18,10 @@ import sys
 import tarfile
 import tempfile
 
-GATE = "pipeline/src/sorting_geography_content/accuracy.py"
+GATE = "scripts/accuracy_gate.py"
 # What the check reads: its own code and records, the data, and the words players see.
 NEEDED = ("pipeline", "scripts", "tool", "app/assets/data", "packages/sort_platform/l10n")
 MAX_SECONDS = 600
-
-# The game's older release entry point still attaches optional second-look
-# alarms to the blocking report. Keep its complete primary audit (including
-# stale/missing records, publisher files, citations and runtime equality), but
-# apply the owner's one-source rule to those optional diagnostics.
-SOURCE_GATE = r'''
-import pathlib, sys
-root = pathlib.Path.cwd()
-src = root / "pipeline/src"
-if not (src / "sorting_geography_content/accuracy.py").is_file():
-    raise SystemExit("REFUSED: the named-source audit module is missing")
-sys.path.insert(0, str(src))
-from sorting_geography_content import accuracy
-report = accuracy.check_tree(root / "pipeline")
-report.problems = {
-    q: remaining for q, texts in report.problems.items()
-    if (remaining := [t for t in texts if q != "second look"
-                      and not t.startswith(("second look", "changed dispute "))])
-}
-# check_tree skips citation checks for blocked questions; after disregarding
-# optional diagnostics, check those citations too.
-shipped = accuracy.shipped_from_dataset(root / "pipeline" / accuracy.DATASET)
-for q, text in accuracy._citation_problems(root / "pipeline", [q for q in shipped if q not in report.problems]).items():
-    report.add(q, text)
-print("\n".join(report.lines(limit=10)) if not report.passed else
-      "ok: all named-source records, publisher comparisons and citations confirmed")
-raise SystemExit(0 if report.passed else 1)
-'''
 
 
 def _git(game: pathlib.Path, *args: str) -> bytes | None:
@@ -69,7 +41,7 @@ def _refusal(game: pathlib.Path, commit: str) -> str | None:
         with tarfile.open(fileobj=io.BytesIO(tar)) as t:
             t.extractall(tmp, filter="data")
         try:  # -I: only the unpacked files and Python itself, nothing from this computer's setup
-            r = subprocess.run([sys.executable, "-I", "-c", SOURCE_GATE], cwd=tmp, capture_output=True, text=True, timeout=MAX_SECONDS)
+            r = subprocess.run([sys.executable, "-I", GATE], cwd=tmp, capture_output=True, text=True, timeout=MAX_SECONDS)
         except (OSError, subprocess.TimeoutExpired) as e:
             return f"the accuracy check could not run ({type(e).__name__})"
     if r.returncode == 0:
@@ -103,7 +75,7 @@ def main(argv: list[str]) -> int:
     except NotProven as e:
         print(f"REFUSED: {e}", file=sys.stderr)
         return 1
-    print(f"ok: shipped numbers and runtime facts are confirmed against their named sources at {commit}")
+    print(f"ok: every game fact is confirmed against its named source at {commit}")
     return 0
 
 
