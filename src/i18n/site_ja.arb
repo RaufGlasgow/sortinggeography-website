@@ -260,5 +260,6 @@
   "sheetRankBadge": "{rank}",
   "sheetRankOfTotal": "{total}か国中{rank}",
   "sheetRankOfTotalTied": "{total}か国中{rank}、他{tied}か国と同率",
-  "sheetMapAttribution": "地図：Natural Earth 1:50m、パブリックドメイン。"
+  "sheetMapAttribution": "地図：Natural Earth 1:50m、パブリックドメイン。",
+  "sheetUndatedEdition": "{edition}年版、年の記載なし"
 }

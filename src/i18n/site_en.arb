@@ -1043,5 +1043,9 @@
   "sheetNoteFemaleShareBelow40": "A large, mostly male expatriate and migrant workforce pushes the female share of the total resident population below 40%.",
   "@sheetNoteFemaleShareBelow40": {
     "description": "Data-consistency note body on country sheets (rule female_share_outside_40_60) explaining why the female share of resident population is below 40%."
+  },
+  "sheetUndatedEdition": "{edition} edition, no year given",
+  "@sheetUndatedEdition": {
+    "description": "Printed after the source's name on a country page, in place of the year, when the source gives no year for that number (for example: CIA World Factbook, 2024 edition, no year given). {edition} is a four-digit year."
   }
 }

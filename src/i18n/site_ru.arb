@@ -260,5 +260,6 @@
   "sheetNoteFemaleShareBelow40": "Из-за большого числа иностранных специалистов и трудовых мигрантов, преимущественно мужчин, доля женщин в общем постоянном населении опускается ниже 40%.",
   "sheetRankBadge": "{rank}",
   "sheetRankOfTotal": "{rank} из {total}",
-  "sheetRankOfTotalTied": "{rank} из {total}, наравне ещё с {tied}"
+  "sheetRankOfTotalTied": "{rank} из {total}, наравне ещё с {tied}",
+  "sheetUndatedEdition": "издание {edition} г., год не указан"
 }

@@ -260,5 +260,6 @@
   "sheetMapLocalAria": "Carte de situation : {country}.",
   "sheetRankBadge": "{rank}",
   "sheetRankOfTotal": "{rank} sur {total}",
-  "sheetRankOfTotalTied": "{rank} sur {total}, à égalité avec {tied}"
+  "sheetRankOfTotalTied": "{rank} sur {total}, à égalité avec {tied}",
+  "sheetUndatedEdition": "édition {edition}, année non précisée"
 }

@@ -260,5 +260,6 @@
   "sheetNoteFemaleShareBelow40": "Eine große Zahl überwiegend männlicher ausländischer und zugewanderter Arbeitskräfte drückt den Frauenanteil an der gesamten Wohnbevölkerung unter 40 %.",
   "sheetRankBadge": "{rank}",
   "sheetRankOfTotal": "{rank} von {total}",
-  "sheetRankOfTotalTied": "{rank} von {total}, gleichauf mit {tied}"
+  "sheetRankOfTotalTied": "{rank} von {total}, gleichauf mit {tied}",
+  "sheetUndatedEdition": "Ausgabe {edition}, ohne Jahresangabe"
 }

@@ -260,5 +260,6 @@
   "sheetNoteFemaleShareBelow40": "Een grote, overwegend mannelijke groep expats en arbeidsmigranten drukt het aandeel vrouwen in de totale vaste bevolking onder 40%.",
   "sheetRankBadge": "{rank}",
   "sheetRankOfTotal": "{rank} van {total}",
-  "sheetRankOfTotalTied": "{rank} van {total}, gedeeld met {tied}"
+  "sheetRankOfTotalTied": "{rank} van {total}, gedeeld met {tied}",
+  "sheetUndatedEdition": "editie {edition}, geen jaartal vermeld"
 }

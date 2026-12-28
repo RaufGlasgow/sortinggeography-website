@@ -1827,6 +1827,21 @@ def _axis_default_ver(axis_recs: dict) -> dict:
     raise SheetError("axis has no verification receipt")
 
 
+# The game's words for a number whose maker prints no year (row_years.undated_label).
+_UNDATED_EDITION_RE = re.compile(r"undated, edition (\d{4})")
+
+
+def vintage_text(vintage: object, site_strings: dict[str, str]) -> str:
+    """The year of a number as the page prints it; without a year, the edition in the page's language."""
+    text = str(vintage or "").strip()
+    m = _UNDATED_EDITION_RE.fullmatch(text)
+    if m:
+        return site_i18n.fill(site_strings["sheetUndatedEdition"], edition=m.group(1))
+    if text.lower().startswith("undated"):
+        raise SystemExit(f"build_sheets: a number without a year in words this page cannot translate: {text!r}")
+    return text
+
+
 def compute_axis_facts(
     bundle: dict,
     iso_upper: str,
@@ -1892,7 +1907,7 @@ def compute_axis_facts(
                 "tied": 0,
                 "rank_txt": nodata_rank,
                 "src": receipt_source(ver, nodata=True)[0],
-                "year": str(ver.get("vintage") or ""),
+                "year": vintage_text(ver.get("vintage"), s),
                 "url": receipt_source(ver, nodata=True)[1],
             }
             continue
@@ -1928,7 +1943,7 @@ def compute_axis_facts(
             "tied": tied,
             "rank_txt": rank_txt,
             "src": receipt_source(ver)[0],
-            "year": str(ver.get("vintage") or ""),
+            "year": vintage_text(ver.get("vintage"), s),
             "url": receipt_source(ver)[1],
         }
     return facts

@@ -260,5 +260,6 @@
   "sheetNoteFemaleShareBelow40": "Uma grande força de trabalho expatriada e migrante, maioritariamente masculina, faz baixar a proporção feminina da população residente total para menos de 40%.",
   "sheetRankBadge": "{rank}",
   "sheetRankOfTotal": "{rank} de {total}",
-  "sheetRankOfTotalTied": "{rank} de {total}, empatado com {tied}"
+  "sheetRankOfTotalTied": "{rank} de {total}, empatado com {tied}",
+  "sheetUndatedEdition": "edição de {edition}, sem ano indicado"
 }

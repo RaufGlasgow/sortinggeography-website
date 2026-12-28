@@ -4931,6 +4931,30 @@ def _check_wgi_credits_and_sections() -> None:
 
     _run("WGI SOURCE_RULES maps to World Bank, WGI and expands at first use", False, wgi_source_and_abbr)
 
+    def number_without_a_year():
+        import inspect
+        for lang in ("en", *site_i18n.GAME_LOCALES):
+            strings = site_i18n.strings(lang)
+            text = build_sheets.vintage_text("undated, edition 2024", strings)
+            assert text == site_i18n.fill(strings["sheetUndatedEdition"], edition="2024"), f"{lang}: {text!r}"
+            assert "2024" in text and "undated" not in text, f"{lang}: {text!r}"
+            assert build_sheets.vintage_text("2023", strings) == "2023"
+            assert build_sheets.vintage_text(None, strings) == ""
+            if lang != "en":
+                assert text != "2024 edition, no year given", f"{lang}: still English"
+        try:
+            build_sheets.vintage_text("undated, June", site_i18n.strings("en"))
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("an unknown wording for a number without a year was printed")
+        # Every number's year goes through it: the raw year is never put on a page.
+        src = inspect.getsource(build_sheets)
+        assert src.count('vintage_text(ver.get("vintage"), s)') == 2 and 'str(ver.get("vintage")' not in src
+        return []
+
+    _run("a number without a year prints its edition in the page's language", False, number_without_a_year)
+
     def credits_clean():
         bad = build_credits.check(ROOT)
         if bad:
@@ -5568,6 +5592,7 @@ def _check_sheets_i18n() -> None:
         "sheetNoteMaizeWheatGtCereal": "Weizen stammt aus 2022, Mais und Getreide aus 2023.",
         "sheetNoteWheatGtCereal": "Weizen stammt aus 2022, Getreide aus 2023.",
         "sheetNoteFemaleShareBelow40": "Ein hoher Anteil männlicher Arbeitsmigranten senkt den Frauenanteil unter 40 %.",
+        "sheetUndatedEdition": "Ausgabe {edition}, ohne Jahresangabe",
     }
     assert set(de_sheet_fixture) == set(site_i18n.SHEET_KEYS)
 

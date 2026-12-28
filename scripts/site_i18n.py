@@ -190,6 +190,7 @@ SHEET_KEYS = (
     "sheetNoteMaizeWheatGtCereal",
     "sheetNoteWheatGtCereal",
     "sheetNoteFemaleShareBelow40",
+    "sheetUndatedEdition",
 )
 OPTIONAL_GROUPS = (
     frozenset(HOW_TO_PLAY_KEYS),

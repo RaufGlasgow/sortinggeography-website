@@ -260,5 +260,6 @@
   "sheetNoteFemaleShareBelow40": "Una vasta forza lavoro di espatriati e migranti, per lo più maschile, porta la quota femminile della popolazione residente totale sotto il 40%.",
   "sheetRankBadge": "{rank}",
   "sheetRankOfTotal": "{rank} su {total}",
-  "sheetRankOfTotalTied": "{rank} su {total}, a pari merito con {tied}"
+  "sheetRankOfTotalTied": "{rank} su {total}, a pari merito con {tied}",
+  "sheetUndatedEdition": "edizione {edition}, anno non indicato"
 }

@@ -260,5 +260,6 @@
   "sheetRankOfTotal": "{rank} de {total}",
   "sheetRankOfTotalTied": "{rank} de {total}, empatado con {tied}",
   "sheetNoteLargestCityGtUrban": "La ciudad más grande usa los límites de ciudad del Grado de Urbanización de UN DESA 2025, mientras que la población urbana (%) usa la propia definición administrativa nacional del país (Banco Mundial, WDI 2023).",
-  "sheetNoteCapitalGtUrban": "La población de la capital usa los límites de ciudad del Grado de Urbanización de UN DESA 2025 (mediados de 2025), mientras que la población urbana (%) usa definiciones estadísticas nacionales (Banco Mundial, WDI 2023)."
+  "sheetNoteCapitalGtUrban": "La población de la capital usa los límites de ciudad del Grado de Urbanización de UN DESA 2025 (mediados de 2025), mientras que la población urbana (%) usa definiciones estadísticas nacionales (Banco Mundial, WDI 2023).",
+  "sheetUndatedEdition": "edición {edition}, sin año indicado"
 }
