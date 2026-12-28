@@ -43,6 +43,14 @@ import subprocess  # noqa: E402
 
 RELEASE = build_launch.release_ms(ROOT)
 EARLY = RELEASE - 30 * build_launch.DAY_MS        # a month before: store-link rule asleep
+
+# The game is out (25 Dec 2026), so the committed home pages rightly name both
+# stores in their JSON-LD. A test clock set before the release must not call
+# that a leak: exactly that generated text is ignored, any other store link counts.
+_COMMITTED_INSTALL_URL = re.compile(r'"installUrl": \["https://play\.google\.com/[^"]*", "https://apps\.apple\.com/[^"]*"\],?')
+_pre_state_store_links = build_launch.pre_state_store_links
+build_launch.pre_state_store_links = lambda text, *a, **k: _pre_state_store_links(_COMMITTED_INSTALL_URL.sub("", text), *a, **k)
+
 # Every date payload below comes FROM the constant, so moving the release (or
 # parking it while the date is not known, Ra'uf 2026-12-10) never breaks a test.
 _LIS = build_launch.moment(RELEASE).astimezone(build_launch.ZoneInfo("Europe/Lisbon"))
