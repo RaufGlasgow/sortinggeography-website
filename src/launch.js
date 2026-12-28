@@ -9,10 +9,10 @@
 //     launch phrase it did not generate.
 // Change the moment here, run `python3 scripts/build_launch.py`, commit both.
 //
-// 2026-12-28 (Ra'uf): both stores carry the game, so the site is "out" from
-// 28 December 2026, 15:00 UTC. RELEASE_DATE_KNOWN = false would make every
+// 2026-12-28 (Ra'uf): both stores carry the game; the moment is when the
+// second of them did (App Store, 25 December 2026, 18:30 UTC). RELEASE_DATE_KNOWN = false would make every
 // "pre" line say "Coming any day" with no date, time or countdown.
-export const RELEASE_UTC_MS = 1798470000000;
+export const RELEASE_UTC_MS = 1798223400000;
 export const RELEASE_DATE_KNOWN = true;
 
 // "pre" before the moment, "out" from the moment itself onwards.

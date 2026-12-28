@@ -14,11 +14,9 @@ const BEFORE = RELEASE_UTC_MS - 1;
 const AT = RELEASE_UTC_MS;
 const AFTER = RELEASE_UTC_MS + 60_000;
 
-test('the constant: 10 Dec 2026 09:00 UTC missed (stores not approved); parked at 31 Dec 2027 while the date is not known', () => {
-  // Ra'uf 2026-12-10: "coming any day". When the date is known again, set the
-  // real moment and RELEASE_DATE_KNOWN = true, and update this test.
-  assert.equal(RELEASE_DATE_KNOWN, false);
-  assert.equal(new Date(RELEASE_UTC_MS).toISOString(), '2027-12-31T00:00:00.000Z');
+test('the constant: both stores carry the game since 25 Dec 2026 18:30 UTC', () => {
+  assert.equal(RELEASE_DATE_KNOWN, true);
+  assert.equal(new Date(RELEASE_UTC_MS).toISOString(), '2026-12-25T18:30:00.000Z');
 });
 
 test('launchState: pre before, out at and after', () => {
@@ -539,7 +537,9 @@ test('pre-launch fetch of / removes .only-post and has no store ID in the body',
     const res = await serveAsset(new Request('https://sortinggeography.com/', { headers: { Accept: 'text/html' } }), env, BEFORE);
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('Vary'), 'Accept');
-    const body = await res.text();
+    // The page's JSON-LD names both stores once the game is out; only the
+    // visible page changes with the clock.
+    const body = (await res.text()).replace(/<script type="application\/ld\+json">.*?<\/script>/gs, '');
     assert.match(body, /<html\b[^>]*\bdata-launch="pre"/i);
     assert.equal(body.includes(GOOGLE_ID), false, 'Google Play package ID leaked before launch');
     assert.equal(body.includes(APPLE_ID), false, 'App Store ID leaked before launch');
