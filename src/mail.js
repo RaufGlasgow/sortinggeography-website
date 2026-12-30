@@ -40,8 +40,10 @@ export async function sentToday(env, now = new Date()) {
 
 // The one door to Resend. 'sent' (2xx, counted), 'capped' (today's total is
 // reached, or Resend itself answers 429: nothing is a failure, try tomorrow),
-// or 'failed' (refused or unreachable).
-export async function sendViaResend(env, message) {
+// or 'failed' (refused or unreachable). With an idempotencyKey Resend sends the
+// same message once only, however often it is asked within 24 hours
+// (resend.com/docs/dashboard/emails/idempotency-keys).
+export async function sendViaResend(env, message, idempotencyKey = null) {
   const now = new Date();
   if ((await sentToday(env, now)) >= dailyCap(env)) return 'capped';
   let res;
@@ -51,6 +53,7 @@ export async function sendViaResend(env, message) {
       headers: {
         Authorization: `Bearer ${env.RESEND_API_KEY}`,
         'Content-Type': 'application/json',
+        ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
       },
       body: JSON.stringify(message),
     });

@@ -1,8 +1,11 @@
-// The one launch email to everyone who left an address on the website (1.0.1,
-// 30 December 2026). Each person gets their own message with their own
-// unsubscribe link; nobody sees another address. Nobody can get it twice: the
-// signup is marked before the message goes, and the mark only comes off again
-// when the mail service refused it.
+// The one launch email to everyone who left an address on the website. Each
+// person gets their own message with their own unsubscribe link; nobody sees
+// another address. Nobody gets it twice: every address has its own idempotency
+// key, so Resend sends it once however often it is asked within 24 hours (two
+// calls at once, an answer that got lost). launchMailTriedAt is written before
+// the first try, launchMailAt only after Resend said yes. A try without a yes
+// is repeated for 23 hours; after that it is "unsure" and never sent again by
+// itself: look it up in Resend's own list.
 import { FROM, esc, unsubscribeUrl } from './email.js';
 import { isSignupKey, sendViaResend } from './mail.js';
 import { unsubscribeToken } from './token.js';
@@ -51,6 +54,22 @@ ${LINES.map((p) => `    <p>${p.map(line).join('<br>')}</p>`).join('\n')}
   };
 }
 
+const RETRY_MS = 23 * 3600 * 1000; // inside Resend's 24 hours
+// KV takes one write a second for one key, and Resend a few messages a second.
+const DEFAULT_PAUSE_MS = 1100;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function launchKey(email) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email));
+  return `sg-launch-${[...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
+function stateOf(record, now) {
+  if (record.launchMailAt) return 'done';
+  if (!record.launchMailTriedAt) return 'waiting';
+  return now - Date.parse(record.launchMailTriedAt) < RETRY_MS ? 'waiting' : 'unsure';
+}
+
 // POST key=<EXPORT_SECRET>: counts who is waiting, sends nothing.
 // + send=1&expect=<that count>: sends. Another count than expected: nothing goes.
 export async function handleLaunchMail(request, env) {
@@ -61,6 +80,7 @@ export async function handleLaunchMail(request, env) {
   }
   const waiting = [];
   let done = 0;
+  let unsure = 0;
   let cursor = null;
   do {
     const list = await env.LAUNCH_EMAILS.list(cursor ? { cursor } : {});
@@ -70,12 +90,14 @@ export async function handleLaunchMail(request, env) {
       if (!value) continue;
       let record;
       try { record = JSON.parse(value); } catch { continue; }
-      if (record.launchMailAt) done += 1;
+      const state = stateOf(record, Date.now());
+      if (state === 'done') done += 1;
+      else if (state === 'unsure') unsure += 1;
       else waiting.push(entry.name);
     }
     cursor = list.list_complete ? null : list.cursor;
   } while (cursor);
-  if (form.get('send') !== '1') return Response.json({ dryRun: true, waiting: waiting.length, done });
+  if (form.get('send') !== '1') return Response.json({ dryRun: true, waiting: waiting.length, done, unsure });
   if (!env.RESEND_API_KEY || !env.UNSUBSCRIBE_SECRET) {
     return Response.json({ error: 'mail is not set up; nothing sent' }, { status: 409 });
   }
@@ -86,17 +108,36 @@ export async function handleLaunchMail(request, env) {
 
   let sent = 0;
   let failed = 0;
+  const pause = env.LAUNCH_PAUSE_MS == null ? DEFAULT_PAUSE_MS : Number(env.LAUNCH_PAUSE_MS);
   for (const email of waiting) {
-    const stored = await env.LAUNCH_EMAILS.get(email);
-    if (!stored) continue; // unsubscribed meanwhile
-    const record = JSON.parse(stored);
-    if (record.launchMailAt) continue;
-    await env.LAUNCH_EMAILS.put(email, JSON.stringify({ ...record, launchMailAt: new Date().toISOString() }));
-    const result = await sendViaResend(env, launchEmail(email, await unsubscribeToken(email, env.UNSUBSCRIBE_SECRET)));
-    if (result === 'sent') { sent += 1; continue; }
-    failed += 1;
-    if (await env.LAUNCH_EMAILS.get(email)) await env.LAUNCH_EMAILS.put(email, stored);
-    if (result === 'capped') break;
+    try {
+      const stored = await env.LAUNCH_EMAILS.get(email);
+      if (!stored) continue; // unsubscribed meanwhile
+      const record = JSON.parse(stored);
+      if (stateOf(record, Date.now()) !== 'waiting') continue;
+      if (!record.launchMailTriedAt) {
+        await env.LAUNCH_EMAILS.put(email, JSON.stringify({ ...record, launchMailTriedAt: new Date().toISOString() }));
+      }
+      const message = launchEmail(email, await unsubscribeToken(email, env.UNSUBSCRIBE_SECRET));
+      const result = await sendViaResend(env, message, await launchKey(email));
+      await sleep(pause);
+      if (result === 'sent') {
+        sent += 1;
+        const latest = await env.LAUNCH_EMAILS.get(email);
+        if (latest) {
+          await env.LAUNCH_EMAILS.put(email, JSON.stringify({ ...JSON.parse(latest), launchMailAt: new Date().toISOString() }));
+        }
+        continue;
+      }
+      failed += 1;
+      if (result === 'capped') {
+        // Certainly not sent: back to what it was, so tomorrow is a first try.
+        if (await env.LAUNCH_EMAILS.get(email)) await env.LAUNCH_EMAILS.put(email, stored);
+        break;
+      }
+    } catch (e) {
+      failed += 1; // the next call asks again with the same key
+    }
   }
-  return Response.json({ dryRun: false, sent, failed, waiting: waiting.length - sent });
+  return Response.json({ dryRun: false, sent, failed, waiting: waiting.length - sent, unsure });
 }

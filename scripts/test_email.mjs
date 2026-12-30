@@ -575,14 +575,14 @@ async function launchMail(env, fields) {
 function launchEnv(n, extra = {}) {
   const sentTo = [];
   globalThis.fetch = async (url, init) => { sentTo.push(JSON.parse(init.body)); return new Response('{}'); };
-  return { sentTo, env: envWith({ LAUNCH_EMAILS: seeded(n, n), EXPORT_SECRET: 's', RESEND_API_KEY: 'k', ...extra }) };
+  return { sentTo, env: envWith({ LAUNCH_EMAILS: seeded(n, n), EXPORT_SECRET: 's', RESEND_API_KEY: 'k', LAUNCH_PAUSE_MS: '0', ...extra }) };
 }
 
 test('launch email: only with the key, and only a count without send=1', async () => {
   const { env, sentTo } = launchEnv(4);
   assert.equal((await launchMail(env, {})).status, 401);
   assert.equal((await launchMail(env, { key: 'wrong', send: '1', expect: '4' })).status, 401);
-  assert.deepEqual(await (await launchMail(env, { key: 's' })).json(), { dryRun: true, waiting: 4, done: 0 });
+  assert.deepEqual(await (await launchMail(env, { key: 's' })).json(), { dryRun: true, waiting: 4, done: 0, unsure: 0 });
   assert.equal(sentTo.length, 0);
 });
 
@@ -604,7 +604,7 @@ test('launch email: one message each, own working unsubscribe link, never twice'
     assert.ok(m.text.includes('who loves geography'));
     for (const other of sentTo) if (other !== m) assert.ok(!JSON.stringify(m).includes(other.to[0]));
   }
-  assert.deepEqual(await (await launchMail(env, { key: 's' })).json(), { dryRun: true, waiting: 0, done: 4 });
+  assert.deepEqual(await (await launchMail(env, { key: 's' })).json(), { dryRun: true, waiting: 0, done: 4, unsure: 0 });
   await launchMail(env, { key: 's', send: '1', expect: '0' });
   assert.equal(sentTo.length, 4);
 });
@@ -619,5 +619,60 @@ test('launch email: a refused message is reported and can go later; one who left
   const r = await (await launchMail(env, { key: 's', send: '1', expect: '2' })).json();
   assert.deepEqual([r.sent, r.failed], [0, 2]);
   assert.equal(env.LAUNCH_EMAILS.m.has('p0@example.com'), false);
-  assert.deepEqual(await (await launchMail(env, { key: 's' })).json(), { dryRun: true, waiting: 1, done: 0 });
+  assert.deepEqual(await (await launchMail(env, { key: 's' })).json(), { dryRun: true, waiting: 1, done: 0, unsure: 0 });
+});
+
+// Resend as documented: the same key within 24 hours is one message.
+function resendOnce(onFirst = () => new Response('{}')) {
+  const delivered = new Map();
+  globalThis.fetch = async (url, init) => {
+    const key = init.headers['Idempotency-Key'];
+    assert.ok(key && key.length <= 256 && !key.includes('@'), 'every launch message carries a key without the address');
+    if (delivered.has(key)) {
+      assert.equal(init.body, delivered.get(key), 'a repeat is the very same message');
+      return new Response('{}');
+    }
+    delivered.set(key, init.body);
+    return onFirst();
+  };
+  return delivered;
+}
+
+test('launch email: two calls at the same moment still send one message each', async () => {
+  const { env } = launchEnv(4);
+  const delivered = resendOnce();
+  await Promise.all([1, 2].map(() => launchMail(env, { key: 's', send: '1', expect: '4' })));
+  assert.equal(delivered.size, 4);
+  assert.equal((await (await launchMail(env, { key: 's' })).json()).done, 4);
+});
+
+test('launch email: a lost answer is asked again with the same key, not sent twice', async () => {
+  const { env } = launchEnv(2);
+  const delivered = resendOnce(() => { throw new Error('connection lost'); });
+  const first = await (await launchMail(env, { key: 's', send: '1', expect: '2' })).json();
+  assert.deepEqual([first.sent, first.failed], [0, 2]);
+  const again = await (await launchMail(env, { key: 's', send: '1', expect: '2' })).json();
+  assert.equal(again.sent, 2);
+  assert.equal(delivered.size, 2);
+});
+
+test('launch email: a fault before the send does not count as sent', async () => {
+  const { env } = launchEnv(1);
+  const delivered = resendOnce();
+  const get = env.LAUNCH_EMAILS.get.bind(env.LAUNCH_EMAILS);
+  env.LAUNCH_EMAILS.get = async (k) => { if (k.startsWith('sends:')) throw new Error('KV'); return get(k); };
+  assert.equal((await (await launchMail(env, { key: 's', send: '1', expect: '1' })).json()).failed, 1);
+  env.LAUNCH_EMAILS.get = get;
+  assert.equal((await (await launchMail(env, { key: 's', send: '1', expect: '1' })).json()).sent, 1);
+  assert.equal(delivered.size, 1);
+});
+
+test('launch email: an unclear try older than 23 hours is reported, never sent again', async () => {
+  const { env, sentTo } = launchEnv(1);
+  const [k] = env.LAUNCH_EMAILS.m.keys();
+  const record = JSON.parse(await env.LAUNCH_EMAILS.get(k));
+  await env.LAUNCH_EMAILS.put(k, JSON.stringify({ ...record, launchMailTriedAt: new Date(Date.now() - 24 * 3600e3).toISOString() }));
+  assert.deepEqual(await (await launchMail(env, { key: 's' })).json(), { dryRun: true, waiting: 0, done: 0, unsure: 1 });
+  await launchMail(env, { key: 's', send: '1', expect: '0' });
+  assert.equal(sentTo.length, 0);
 });
