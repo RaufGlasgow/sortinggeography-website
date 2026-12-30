@@ -33,6 +33,7 @@ import { MARKDOWN_PATHS, prefersMarkdown, serveMarkdown } from './pages.js';
 // export of this main module as an entrypoint, so this file exports only the
 // handler (scripts/test_served.mjs caught a constant export breaking start-up).
 import { sendWelcomeEmail, handleWelcomeBacklog, isSignupKey } from './mail.js';
+import { handleLaunchMail } from './launch-mail.js';
 import { tokenValid } from './token.js';
 import { withSecurityHeaders, handleCspReport } from './security.js';
 
@@ -64,6 +65,11 @@ async function route(request, env, ctx) {
       // List-Unsubscribe-Post header in src/email.js). Both need the token.
       if (request.method === 'GET') return handleUnsubscribe(request, env, false);
       if (request.method === 'POST') return handleUnsubscribe(request, env, true);
+      return new Response('Method not allowed', { status: 405 });
+    }
+
+    if (url.pathname === '/api/send-launch-mail') {
+      if (request.method === 'POST') return handleLaunchMail(request, env);
       return new Response('Method not allowed', { status: 405 });
     }
 

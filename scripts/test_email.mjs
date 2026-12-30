@@ -565,3 +565,59 @@ test('a signup with NO Origin header is refused with 403 and stores nothing (B3)
   assert.equal(env.LAUNCH_EMAILS.m.size, 0);
   assert.equal(sent.length, 0);
 });
+
+// ---- the launch email (30 Dec 2026) ------------------------------------------------
+async function launchMail(env, fields) {
+  const body = new FormData();
+  for (const [k, v] of Object.entries(fields)) body.set(k, v);
+  return worker.fetch(new Request(`${SITE}/api/send-launch-mail`, { method: 'POST', body }), env, ctx());
+}
+function launchEnv(n, extra = {}) {
+  const sentTo = [];
+  globalThis.fetch = async (url, init) => { sentTo.push(JSON.parse(init.body)); return new Response('{}'); };
+  return { sentTo, env: envWith({ LAUNCH_EMAILS: seeded(n, n), EXPORT_SECRET: 's', RESEND_API_KEY: 'k', ...extra }) };
+}
+
+test('launch email: only with the key, and only a count without send=1', async () => {
+  const { env, sentTo } = launchEnv(4);
+  assert.equal((await launchMail(env, {})).status, 401);
+  assert.equal((await launchMail(env, { key: 'wrong', send: '1', expect: '4' })).status, 401);
+  assert.deepEqual(await (await launchMail(env, { key: 's' })).json(), { dryRun: true, waiting: 4, done: 0 });
+  assert.equal(sentTo.length, 0);
+});
+
+test('launch email: another number of people than expected sends nothing', async () => {
+  const { env, sentTo } = launchEnv(5);
+  assert.equal((await launchMail(env, { key: 's', send: '1', expect: '4' })).status, 409);
+  assert.equal((await launchMail(env, { key: 's', send: '1' })).status, 409);
+  assert.equal(sentTo.length, 0);
+});
+
+test('launch email: one message each, own working unsubscribe link, never twice', async () => {
+  const { env, sentTo } = launchEnv(4);
+  assert.equal((await (await launchMail(env, { key: 's', send: '1', expect: '4' })).json()).sent, 4);
+  assert.deepEqual(sentTo.map((m) => m.to).sort(), [0, 1, 2, 3].map((i) => [`p${i}@example.com`]));
+  for (const m of sentTo) {
+    const [to] = m.to;
+    const link = unsubscribeUrl(to, await unsubscribeToken(to, SECRET));
+    assert.ok(m.text.includes(link) && m.html.includes(esc(link)) && m.headers['List-Unsubscribe'] === `<${link}>`);
+    assert.ok(m.text.includes('who loves geography'));
+    for (const other of sentTo) if (other !== m) assert.ok(!JSON.stringify(m).includes(other.to[0]));
+  }
+  assert.deepEqual(await (await launchMail(env, { key: 's' })).json(), { dryRun: true, waiting: 0, done: 4 });
+  await launchMail(env, { key: 's', send: '1', expect: '0' });
+  assert.equal(sentTo.length, 4);
+});
+
+test('launch email: a refused message is reported and can go later; one who left is not brought back', async () => {
+  const { env } = launchEnv(2);
+  globalThis.fetch = async (url, init) => {
+    const [to] = JSON.parse(init.body).to;
+    if (to === 'p0@example.com') { env.LAUNCH_EMAILS.m.delete(to); return new Response('no', { status: 500 }); }
+    return new Response('no', { status: 500 });
+  };
+  const r = await (await launchMail(env, { key: 's', send: '1', expect: '2' })).json();
+  assert.deepEqual([r.sent, r.failed], [0, 2]);
+  assert.equal(env.LAUNCH_EMAILS.m.has('p0@example.com'), false);
+  assert.deepEqual(await (await launchMail(env, { key: 's' })).json(), { dryRun: true, waiting: 1, done: 0 });
+});
