@@ -86,6 +86,34 @@ for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
   });
 }
 
+// Match the app's launch locale tags (pt_PT/es_419 normalize to BCP-47).
+const ANNOUNCEMENT_LOCALES = ['en', 'de', 'pt-PT', 'nl', 'es-419', 'fr', 'ja', 'it', 'ru'];
+function requireAnnouncementTranslations(item) {
+  for (const field of ['title', 'body']) {
+    for (const locale of ANNOUNCEMENT_LOCALES) {
+      assert.equal(typeof item[field]?.[locale], 'string', `${item.id}: ${locale} ${field}`);
+      assert.ok(item[field][locale].trim(), `${item.id}: nonempty ${locale} ${field}`);
+    }
+  }
+}
+
+test('announcement translation gate rejects every missing or blank launch-language field', () => {
+  const complete = {
+    id: 'contract-fixture',
+    title: Object.fromEntries(ANNOUNCEMENT_LOCALES.map((locale) => [locale, 'Title'])),
+    body: Object.fromEntries(ANNOUNCEMENT_LOCALES.map((locale) => [locale, 'Body'])),
+  };
+  assert.doesNotThrow(() => requireAnnouncementTranslations(complete));
+  for (const field of ['title', 'body']) {
+    for (const locale of ANNOUNCEMENT_LOCALES) {
+      for (const value of [undefined, '', '  ']) {
+        const incomplete = { ...complete, [field]: { ...complete[field], [locale]: value } };
+        assert.throws(() => requireAnnouncementTranslations(incomplete), { name: 'AssertionError' });
+      }
+    }
+  }
+});
+
 test('announcements.json satisfies the app contract before deploy', () => {
   assert.ok(Array.isArray(ANNOUNCEMENTS.announcements));
   for (const item of ANNOUNCEMENTS.announcements) {
@@ -98,10 +126,7 @@ test('announcements.json satisfies the app contract before deploy', () => {
       assert.ok(Number.isFinite(Date.parse(item[field])), `${item.id}: valid ${field}`);
     }
     assert.ok(Date.parse(item.starts_at) < Date.parse(item.ends_at), `${item.id}: starts_at < ends_at`);
-    for (const field of ['title', 'body']) {
-      assert.equal(typeof item[field]?.en, 'string', `${item.id}: English ${field}`);
-      assert.ok(item[field].en.trim(), `${item.id}: nonempty English ${field}`);
-    }
+    requireAnnouncementTranslations(item);
     if (item.min_version !== undefined) assert.match(item.min_version, /^\d+\.\d+\.\d+$/);
     if (item.url !== undefined) assert.equal(new URL(item.url).protocol, 'https:');
   }
