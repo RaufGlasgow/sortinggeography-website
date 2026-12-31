@@ -118,6 +118,21 @@ test('the site has pages to check', () => {
   assert.ok(servedPages().length >= 6, servedPages().join(', '));
 });
 
+test('the bundled announcements endpoint serves the JSON file and supports HEAD', async () => {
+  const res = await fetch(base + '/api/announcements');
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), JSON.parse(readFileSync(new URL('src/announcements.json', SITE), 'utf8')));
+  assert.equal(res.headers.get('Content-Type'), 'application/json; charset=utf-8');
+  assert.equal(res.headers.get('Cache-Control'), 'public, max-age=300');
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) assert.equal(res.headers.get(k), v, k);
+  const head = await fetch(base + '/api/announcements', { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('Content-Type'), res.headers.get('Content-Type'));
+  assert.equal(head.headers.get('Cache-Control'), res.headers.get('Cache-Control'));
+  assert.equal(await head.text(), '');
+  assert.equal((await fetch(base + '/api/announcements', { method: 'POST' })).status, 405);
+});
+
 const VOID_TAGS = new Set([
   'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
   'link', 'meta', 'param', 'source', 'track', 'wbr',

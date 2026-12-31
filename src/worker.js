@@ -35,6 +35,7 @@ import { MARKDOWN_PATHS, prefersMarkdown, serveMarkdown } from './pages.js';
 import { sendWelcomeEmail, handleWelcomeBacklog, isSignupKey } from './mail.js';
 import { tokenValid } from './token.js';
 import { withSecurityHeaders, handleCspReport } from './security.js';
+import announcements from './announcements.json' with { type: 'json' };
 
 export default {
   // Every response, page, file, API answer, redirect or error, leaves through
@@ -46,6 +47,18 @@ export default {
 
 async function route(request, env, ctx) {
     const url = new URL(request.url);
+
+    if (url.pathname === '/api/announcements') {
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        return new Response('Method not allowed', { status: 405 });
+      }
+      return new Response(request.method === 'HEAD' ? null : JSON.stringify(announcements), {
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'public, max-age=300',
+        },
+      });
+    }
 
     if (url.pathname === '/api/csp-report') {
       if (request.method === 'POST') return handleCspReport(request);

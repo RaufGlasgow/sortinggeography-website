@@ -52,8 +52,60 @@ const ROUTES = [
   ['an unsigned unsubscribe (403)', 'GET', '/api/unsubscribe?email=x%40example.com', {}],
   ['the backlog GET (405)', 'GET', '/api/send-welcome-backlog', {}],
   ['the export without a key (401)', 'GET', '/api/export-emails', {}],
+  ['announcements (200)', 'GET', '/api/announcements', {}],
+  ['announcements HEAD (200)', 'HEAD', '/api/announcements', {}],
+  ['announcements POST (405)', 'POST', '/api/announcements', {}],
   ['a CSP report (204)', 'POST', '/api/csp-report', { 'Content-Type': 'application/csp-report' }],
 ];
+
+const ANNOUNCEMENTS = JSON.parse(readFileSync(new URL('src/announcements.json', SITE), 'utf8'));
+
+test('announcements GET returns the JSON file with cache and content headers, without CORS', async () => {
+  const res = await worker.fetch(new Request(`${ORIGIN}/api/announcements`), {}, ctx());
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('Content-Type'), 'application/json; charset=utf-8');
+  assert.equal(res.headers.get('Cache-Control'), 'public, max-age=300');
+  assert.equal(res.headers.get('Access-Control-Allow-Origin'), null);
+  const data = await res.json();
+  assert.deepEqual(data, ANNOUNCEMENTS);
+  assert.ok(Array.isArray(data.announcements), 'the empty list parses as an array');
+});
+
+test('announcements HEAD has the GET headers and no body', async () => {
+  const get = await worker.fetch(new Request(`${ORIGIN}/api/announcements`), {}, ctx());
+  const head = await worker.fetch(new Request(`${ORIGIN}/api/announcements`, { method: 'HEAD' }), {}, ctx());
+  assert.equal(head.status, 200);
+  assert.deepEqual([...head.headers], [...get.headers]);
+  assert.equal(await head.text(), '');
+});
+
+for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
+  test(`announcements refuses ${method}`, async () => {
+    const res = await worker.fetch(new Request(`${ORIGIN}/api/announcements`, { method }), {}, ctx());
+    assert.equal(res.status, 405);
+  });
+}
+
+test('announcements.json satisfies the app contract before deploy', () => {
+  assert.ok(Array.isArray(ANNOUNCEMENTS.announcements));
+  for (const item of ANNOUNCEMENTS.announcements) {
+    assert.equal(typeof item.id, 'string');
+    assert.ok(item.id.trim());
+    assert.ok(['info', 'event', 'maintenance'].includes(item.type), `${item.id}: type`);
+    for (const field of ['starts_at', 'ends_at']) {
+      assert.equal(typeof item[field], 'string', `${item.id}: ${field}`);
+      assert.match(item[field], /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|\+00:00)$/, `${item.id}: UTC timestamp`);
+      assert.ok(Number.isFinite(Date.parse(item[field])), `${item.id}: valid ${field}`);
+    }
+    assert.ok(Date.parse(item.starts_at) < Date.parse(item.ends_at), `${item.id}: starts_at < ends_at`);
+    for (const field of ['title', 'body']) {
+      assert.equal(typeof item[field]?.en, 'string', `${item.id}: English ${field}`);
+      assert.ok(item[field].en.trim(), `${item.id}: nonempty English ${field}`);
+    }
+    if (item.min_version !== undefined) assert.match(item.min_version, /^\d+\.\d+\.\d+$/);
+    if (item.url !== undefined) assert.equal(new URL(item.url).protocol, 'https:');
+  }
+});
 
 for (const [name, method, path, headers] of ROUTES) {
   test(`every header on ${name}`, async () => {
