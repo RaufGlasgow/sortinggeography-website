@@ -3,5 +3,6 @@
   "analytics_switch": true,
   "unlock": false,
   "age_screen": true,
-  "reminders": true
+  "reminders": true,
+  "bug_report": false
 }

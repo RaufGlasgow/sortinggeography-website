@@ -9,6 +9,8 @@ src/features.json:
                       Story 20.10)
     analytics_switch  Settings has "Share anonymous usage numbers" (Story 6.12)
     unlock            the paid unlock is on (kPaidUnlockEnabled = true; 6.3)
+    bug_report        "Report a problem" (1.0.4): the app can send a problem
+                      report to sortinggeography.com/api/bug (src/bug.js)
 
 Each feature-dependent passage lives in a region of the page:
 
@@ -55,7 +57,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import site_i18n  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-FEATURES = ("analytics", "analytics_switch", "unlock", "age_screen", "reminders")
+FEATURES = ("analytics", "analytics_switch", "unlock", "age_screen", "reminders", "bug_report")
 SWITCH_LABEL = "Share anonymous usage numbers"
 SWITCH_NO_SINK = (f"Settings has a switch, <strong>{SWITCH_LABEL}</strong>. "
                   "This version of the game does not send any usage numbers yet, whatever the switch is set to.")
@@ -241,6 +243,8 @@ def privacy_connection(f):
         uses.append("to send the anonymous usage numbers described below")
     if f["unlock"]:
         uses.append("to check a purchase with the store")
+    if f["bug_report"]:
+        uses.append("to send a problem report when you choose to send one")
     if len(uses) == 1:
         tail = uses[0]
     else:
@@ -255,19 +259,21 @@ def privacy_children(f):
     if not f["age_screen"]:
         return ("<p>\n    The game is suitable for children and is built for them as well as for adults: no\n"
                 "    chat, no content from other players, no social features, nothing that asks for\n"
-                "    personal information, and the ad settings described above for every player.\n  </p>")
+                f"    personal information{BUG_CHILDREN_EXCEPT if f['bug_report'] else ''}, and the ad settings described above for every player.\n  </p>")
     return ("<p>\n    The game is suitable for children and is built for them as well as for adults: no\n"
             "    chat, no content from other players, no social features, and the ad settings described\n"
             "    above for every player. The app asks for a date of birth, keeps only whether the\n"
             "    player is under 16 or 16 and over on the device, forgets the date itself, and sends\n"
-            "    neither anywhere; nothing else in the game asks for personal information.\n  </p>")
+            "    neither anywhere; " + ("apart from the optional email address in a problem report, " if f["bug_report"] else "")
+            + "nothing else in the game asks for personal information.\n  </p>")
 
 
 def privacy_analytics(f):
     if not f["analytics"]:
         switch = f"\n  <p>\n    {SWITCH_NO_SINK}\n  </p>" if f["analytics_switch"] else ""
         return ("<h2>Usage statistics</h2>\n  <p>\n    The app sends no usage statistics of its own: "
-                "nothing about how you play is sent to us.\n    Apart from a result you choose to share, "
+                "nothing about how you play is sent to us.\n    Apart from a result you choose to share"
+                + (" and a problem report you choose to send" if f["bug_report"] else "") + ", "
                 "the only data that leaves the device is what\n    Google's ad software receives, "
                 f"described above.\n  </p>{switch}")
     switch = ""
@@ -320,6 +326,82 @@ def privacy_unlock(f):
     account. The app keeps only a note on your device that the unlock is owned, and
     asks the store to confirm it.
   </p>"""
+
+
+# 1.0.4 "Report a problem" (owner, 1 Jan 2027). Facts, read 2027-01-01 on feat/bug-report-104 and this repo:
+#   what is sent   packages/sort_platform/lib/src/bug_report/bug_report.dart (description, timestamp, optional
+#                  screenshot and email, device_info: platform, model, os_version, app_version, build_number,
+#                  dataset_version, network_status, game_language); app_en.arb bugReport* (Send report, the
+#                  queued "Saved on your device" state, "Email (optional, only to reply to you)")
+#   website        src/bug.js: stored in KV for at most 90 days (BUG_TTL_SECONDS), deleted on the Mac's ack,
+#                  the IP only keys the rate limit and is not stored with the report
+#   Mac            scripts/bug/bug_pull.sh: screenshot and the email stay on the Mac; the issue gets neither
+# Off = today's page, word for word.
+BUG_CHILDREN_EXCEPT = " except the optional email address in a problem report"
+PRIVACY_UPDATED = {False: "25 November 2026", True: "1 January 2027"}
+
+
+def privacy_updated(f):
+    return f'<p class="muted">Last updated {PRIVACY_UPDATED[f["bug_report"]]}.</p>'
+
+
+def privacy_account_summary(f):
+    if not f["bug_report"]:
+        return "<li>No account, no sign-in, and the game never asks for your name, email or phone number.</li>"
+    return ("<li>No account, no sign-in, and the game never asks for your name or phone number. It asks for an "
+            "email address only if you choose to add one to a problem report, so we can reply.</li>")
+
+
+def privacy_account(f):
+    if not f["bug_report"]:
+        return ("<p>\n    There is no account to create and no way to sign in. The game does not ask for your\n"
+                "    name, your email address or your phone number, because it has no use for any of them.\n  </p>")
+    return ("<p>\n    There is no account to create and no way to sign in. The game does not ask for your\n"
+            "    name or your phone number, because it has no use for them. The one place it offers to take\n"
+            "    an email address is a problem report, and only if you choose to give one so we can reply\n"
+            '    (see <a href="#problem-reports">Problem reports</a>).\n  </p>')
+
+
+def privacy_bug_report(f):
+    if not f["bug_report"]:
+        return ""
+    return """<h2 id="problem-reports">Problem reports</h2>
+  <p>
+    If something goes wrong, you can tell us from inside the game: tap <strong>Report a problem</strong>
+    at the top of Settings, or shake your phone or tablet. Nothing is sent unless you tap
+    <strong>Send report</strong>. If you are offline at that moment, the report waits on your device
+    and is sent the next time the game can reach the internet.
+  </p>
+  <p>
+    A report holds what you wrote, when you sent it, and a few facts about your device and the game:
+    Android or iOS, the device model, the system version, the app's version and build number, the
+    version of its country data, the language the game is in, and the kind of network connection.
+    If you choose, it also holds a screenshot of the screen you were on and an email address. The
+    email is optional, and we use it only to reply to you about that report.
+  </p>
+  <p>
+    The report is kept on this website's server at Cloudflare until our own computer collects it,
+    and for 90 days at most; once collected, it is deleted from the website. Cloudflare sees your IP
+    address, as it does for any visit to this site, but it is not saved with the report. The email
+    and the screenshot then stay on our computer only. What you wrote and the device facts become an
+    entry in our bug tracker on GitHub, without the email. Please do not write anything personal in
+    the report itself. To have a report you sent deleted, write to
+    <a href="mailto:support@sortinggeography.com">support@sortinggeography.com</a>.
+  </p>"""
+
+
+def support_collect(f):
+    s = _s(f)
+    key = "supportCollectReportText" if f["bug_report"] else "supportCollectText"
+    # the privacy link is relative to the support page: ../privacy/ is the page's own language
+    text = s[key].replace('href="privacy/"', 'href="../privacy/"')
+    return f"<p>\n    {_w(text)}\n  </p>"
+
+
+def support_delete(f):
+    s = _s(f)
+    text = s["supportDeleteText"] + (" " + s["supportDeleteReportText"] if f["bug_report"] else "")
+    return f"<p>\n    {_w(text)}\n  </p>"
 
 
 # Story 18.4: the support answers in the page's own language, from
@@ -559,6 +641,12 @@ FRAGMENTS = {
     "privacy-analytics": privacy_analytics,
     "privacy-children": privacy_children,
     "privacy-unlock": privacy_unlock,
+    "privacy-updated": privacy_updated,
+    "privacy-account-summary": privacy_account_summary,
+    "privacy-account": privacy_account,
+    "privacy-bug-report": privacy_bug_report,
+    "support-collect": support_collect,
+    "support-delete": support_delete,
     "support-free": support_free,
     "support-unlock": support_unlock,
     "support-analytics": support_analytics,
@@ -582,6 +670,8 @@ CLAIMS = {
     "age_screen": [r"\bdate of birth\b", r"\bunder 16\b", r"\bdoes not ask\s+your age\b"],
     # Story 12.7: play reminders are named only by their generated passage.
     "reminders": [r"\bplay\s+reminders?\b"],
+    # 1.0.4: problem reports are named only by their generated passages.
+    "bug_report": [r"\bproblem reports?\b"],
     # Google's closed-test numbers come from src/testers.json.
     "testers": [r"\b\d+\s+days in a row\b", r"\b\d+\s+testers\b"],
     "facts": [r"\b\d{2,3}\s+(?:questions|axes)\b", r"\b\d{3}\s+countries\b",
@@ -713,8 +803,17 @@ def game_features(game: pathlib.Path, ref: str = "origin/main") -> dict[str, boo
     if len(set(reminder_signals.values())) != 1:
         raise SystemExit(f"{ref}: 12.7's signals disagree ({', '.join(f'{n}: {v}' for n, v in reminder_signals.items())}): "
                          "cannot tell whether play reminders are on")
+    # 1.0.4 "Report a problem": on main when shell/bug_report_seam.dart exists AND main.dart wires a
+    # BugReportService. One without the other is a half merge: refuse to guess (same as reminders).
+    has_bug_seam = game_show(game, ref, "app/lib/shell/bug_report_seam.dart") is not None
+    main_refs_bug = bool(re.search(r"\bBugReportService\s*\(", main_dart))
+    bug_signals = {"shell/bug_report_seam.dart": has_bug_seam, "main.dart creating a BugReportService": main_refs_bug}
+    if len(set(bug_signals.values())) != 1:
+        raise SystemExit(f"{ref}: 1.0.4's problem-report signals disagree "
+                         f"({', '.join(f'{n}: {v}' for n, v in bug_signals.items())}): "
+                         "cannot tell whether problem reports are on")
     return {"analytics": posthog, "analytics_switch": bool(r.stdout.strip()), "unlock": m.group(1) == "true",
-            "age_screen": stored, "reminders": has_reminder_service}
+            "age_screen": stored, "reminders": has_reminder_service, "bug_report": has_bug_seam}
 
 
 def _example_axis(axes: dict, axis: str) -> dict[str, float] | None:
@@ -846,7 +945,8 @@ def compare(flags: dict, real: dict) -> list[str]:
             "analytics_switch": f"the Settings switch \"{SWITCH_LABEL}\"",
             "unlock": "the paid unlock (kPaidUnlockEnabled)",
             "age_screen": "the age screen (Story 6.17: shell/age_screen.dart routed from main.dart)",
-            "reminders": "play reminders (Story 12.7: shell/reminder_service.dart wired in main.dart)"}
+            "reminders": "play reminders (Story 12.7: shell/reminder_service.dart wired in main.dart)",
+            "bug_report": "problem reports (1.0.4: shell/bug_report_seam.dart, BugReportService in main.dart)"}
     for k in FEATURES:
         if flags[k] and not real[k]:
             bad.append(f"the pages claim {what[k]}, which the game's main does not have")

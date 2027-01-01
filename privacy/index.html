@@ -63,6 +63,10 @@
               Google; not linked to the player; not used for tracking
     PostHog   app interactions + an anonymous install id; not shared; no IP
     purchases not collected by us (the store handles payment)
+    bug_report (1.0.4, when on) contact info (the optional email, used only to
+              reply), user content (the player's text, the optional
+              screenshot), diagnostics (device facts); sent only when the
+              player taps Send report; not used for tracking
 -->
 
 <main class="prose">
@@ -70,11 +74,11 @@
   <p class="lede">
     Sorting Geography is a game about countries. It is not interested in you.
   </p>
-  <p class="muted">Last updated 25 November 2026.</p>
+  <!-- feature:privacy-updated --><p class="muted">Last updated 25 November 2026.</p><!-- /feature:privacy-updated -->
 
   <h2>The short version</h2>
   <ul>
-    <li>No account, no sign-in, and the game never asks for your name, email or phone number.</li>
+    <!-- feature:privacy-account-summary --><li>No account, no sign-in, and the game never asks for your name, email or phone number.</li><!-- /feature:privacy-account-summary -->
     <li>Your progress stays on your phone or tablet.</li>
     <li>Ads appear only in Endless play, never in the Daily. Every player is treated as possibly a child, so ads are never personalised and nothing tracks you across other apps.</li>
     <!-- feature:privacy-summary --><li>When you first open this version of the game, it asks for your date of birth. It keeps only whether you are under 16, on your phone or tablet, and never sends it anywhere.</li>
@@ -82,10 +86,10 @@
   </ul>
 
   <h2>No account, no sign-in</h2>
-  <p>
+  <!-- feature:privacy-account --><p>
     There is no account to create and no way to sign in. The game does not ask for your
     name, your email address or your phone number, because it has no use for any of them.
-  </p>
+  </p><!-- /feature:privacy-account -->
 
   <h2>Your progress stays on your device</h2>
   <p>
@@ -168,6 +172,8 @@
     When you share a result, the app opens your device's own share sheet with a short
     text, and you choose where it goes. The app does not see who you send it to.
   </p>
+
+  <!-- feature:privacy-bug-report --><!-- /feature:privacy-bug-report -->
 
   <h2>No crash reporting</h2>
   <p>

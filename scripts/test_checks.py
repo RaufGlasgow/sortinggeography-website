@@ -603,11 +603,11 @@ def feature_case(name: str, expect_red: bool, mutate=None, flags=None) -> None:
         failures.append(f"feature: {name}")
 
 
-ALL_ON = {"analytics": True, "analytics_switch": True, "unlock": True, "age_screen": True, "reminders": True}
+ALL_ON = {"analytics": True, "analytics_switch": True, "unlock": True, "age_screen": True, "reminders": True, "bug_report": True}
 feature_case("the site as committed", False)
 feature_case("all features on: built text passes every guard", False, flags=ALL_ON)
 feature_case("analytics on, no switch: built text passes", False,
-             flags={"analytics": True, "analytics_switch": False, "unlock": False, "age_screen": False, "reminders": False})
+             flags={"analytics": True, "analytics_switch": False, "unlock": False, "age_screen": False, "reminders": False, "bug_report": False})
 feature_case("features.json flipped, pages not rebuilt", True, lambda r: (r / "src/features.json").write_text(
     json.dumps({k: not v for k, v in build_features.load_flags(r).items()})))
 feature_case("PostHog typed into the privacy page by hand", True, add_para("Usage numbers go to PostHog."))
@@ -644,15 +644,16 @@ _wording_case(
 _wording_case(
     "F5: no 'sends nothing anywhere' in any state",
     lambda: "sends nothing anywhere" not in built_text(ALL_ON) and "sends nothing anywhere" not in built_text(
-        {"analytics": False, "analytics_switch": False, "unlock": False, "age_screen": False, "reminders": False}),
+        {"analytics": False, "analytics_switch": False, "unlock": False, "age_screen": False, "reminders": False, "bug_report": False}),
 )
 
 
 # F3 --game: features.json against a fake game repo's main.
 def fake_game(unlock: bool, posthog: bool, switch: bool, age: str | bool = False,
-              reminders: str | bool = False) -> pathlib.Path:
+              reminders: str | bool = False, bug: str | bool = False) -> pathlib.Path:
     """age: False, True (screen + route), "screen-only" or "route-only" (half-merged states).
-    reminders: False, True (service + main ref), "service-only" or "main-only" (half-merged states)."""
+    reminders: False, True (service + main ref), "service-only" or "main-only" (half-merged states).
+    bug: False, True (bug_report_seam.dart + BugReportService in main.dart), "seam-only" or "main-only"."""
     g = pathlib.Path(tempfile.mkdtemp(prefix="sg-game-"))
     (g / "app/lib/shell").mkdir(parents=True)
     (g / "packages/sort_platform").mkdir(parents=True)
@@ -676,6 +677,8 @@ def fake_game(unlock: bool, posthog: bool, switch: bool, age: str | bool = False
         ("import 'shell/reminder_service.dart';\n" if main_refs_reminder else "")
         + "void main() {"
         + ("\n  ReminderService.install(ReminderService.forApp());\n" if main_refs_reminder else "")
+        + ("\n  BugReporting.install(BugReporting(service: BugReportService(client: c)));\n"
+           if bug in (True, "main-only") else "")
         + "}\n"
         + age_route_line
     )
@@ -685,6 +688,8 @@ def fake_game(unlock: bool, posthog: bool, switch: bool, age: str | bool = False
         (g / "app/lib/shell/player_age.dart").write_text("const String kAgeRecordKey = 'age.record';\n")
     if reminders in (True, "service-only"):
         (g / "app/lib/shell/reminder_service.dart").write_text("class ReminderService {}\n")
+    if bug in (True, "seam-only"):
+        (g / "app/lib/shell/bug_report_seam.dart").write_text("class BugReporting {}\n")
     for cmd in (["init", "-q", "-b", "main"], ["add", "-A"],
                 ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x"]):
         subprocess.run(["git", "-C", str(g), *cmd], check=True)
@@ -704,16 +709,16 @@ def game_case(name, game_state, flags, expect_red):
         failures.append(f"game: {name}")
 
 
-OFF = {"analytics": False, "analytics_switch": False, "unlock": False, "age_screen": False, "reminders": False}
+OFF = {"analytics": False, "analytics_switch": False, "unlock": False, "age_screen": False, "reminders": False, "bug_report": False}
 game_case("main has nothing, pages claim nothing", (False, False, False), OFF, False)
 game_case("pages claim the unlock, main has it off", (False, False, False), {**OFF, "unlock": True}, True)
 game_case("pages claim analytics, main has no posthog_flutter", (False, False, False),
           {**OFF, "analytics": True}, True)
 game_case("pages claim the switch, main has no such row", (False, True, False),
-          {"analytics": True, "analytics_switch": True, "unlock": False, "age_screen": False, "reminders": False}, True)
+          {"analytics": True, "analytics_switch": True, "unlock": False, "age_screen": False, "reminders": False, "bug_report": False}, True)
 game_case("main turned the unlock on, pages say nothing", (True, False, False), OFF, True)
 game_case("main ships PostHog, pages say no numbers are sent", (False, True, False), OFF, True)
-game_case("everything on both sides", (True, True, True, True, True), ALL_ON, False)
+game_case("everything on both sides", (True, True, True, True, True, True), ALL_ON, False)
 # Story 6.17: the age screen.
 game_case("main ships the age screen, the page still says it does not ask", (False, False, False, True), OFF, True)
 game_case("the page describes the age screen, main does not have it", (False, False, False, False), {**OFF, "age_screen": True}, True)
@@ -831,7 +836,7 @@ EXAMPLE_COASTLINE_PER_AREA = {"CA": 22993.16, "ID": 28911.17, "JP": 81605.89, "N
 def matching_game(package: str = build_features.PACKAGE) -> pathlib.Path:
     flags = build_features.load_flags(ROOT)
     g = fake_game(flags["unlock"], flags["analytics"], flags["analytics_switch"], flags["age_screen"],
-                  flags["reminders"])
+                  flags["reminders"], flags["bug_report"])
     (g / "app/assets/data").mkdir(parents=True)
     (g / "packages/sort_platform/lib/src/l10n").mkdir(parents=True)
     facts = build_features.load_facts(ROOT)
@@ -2553,6 +2558,77 @@ game_case("switch is on for play reminders, main does not have them", (False, Fa
 game_case("play reminders on both sides", (False, False, False, False, True), REMINDERS_ON, False)
 half_reminders_case("reminder_service.dart on main but main.dart does not reference it: refuse to guess", "service-only")
 half_reminders_case("main.dart references ReminderService but no reminder_service.dart: refuse to guess", "main-only")
+
+# 1.0.4 "Report a problem": switch, regions, approved English, and --game against main.
+BUG_ON = {**OFF, "bug_report": True}
+BUG_HEADING = '<h2 id="problem-reports">Problem reports</h2>'
+BUG_EMAIL_LINE = "The email is optional, and we use it only to reply to you about that report."
+OLD_NEVER_EMAIL = "the game never asks for your name, email or phone number."
+
+
+@_named_case("game")
+def half_bug_case(name, bug):
+    g = fake_game(False, False, False, False, False, bug)
+    try:
+        try:
+            build_features.game_features(g, "main")
+            red = False
+        except SystemExit:
+            red = True
+    finally:
+        shutil.rmtree(g)
+    print(f"{'ok  ' if red else 'FAIL'} game     {'red  ' if red else 'green'} {name}")
+    if not red:
+        failures.append(f"game: {name}")
+
+
+def support_text(flags) -> str:
+    root = copy_site()
+    try:
+        (root / "src/features.json").write_text(json.dumps(flags))
+        build_features.build(root)
+        return " ".join((root / "support/index.html").read_text().split())
+    finally:
+        shutil.rmtree(root)
+
+
+feature_case("problem reports on: built text passes every guard", False, flags=BUG_ON)
+feature_case("problem reports and everything else on: built text passes", False, flags=ALL_ON)
+feature_case("'problem report' typed by hand outside a region", True, add_para("Send us a problem report."))
+feature_case("bug_report flipped in features.json, pages not rebuilt", True,
+             lambda r: (r / "src/features.json").write_text(
+                 json.dumps({**build_features.load_flags(r),
+                             "bug_report": not build_features.load_flags(r)["bug_report"]})))
+# With the switch on, so the deleted opener leaves the text outside any region.
+feature_case("problem-report region deleted", True, lambda r: edit(
+    r, "privacy/index.html", "<!-- feature:privacy-bug-report -->", "<!-- gone -->"), flags=BUG_ON)
+feature_case("support-collect region deleted", True, lambda r: edit(
+    r, "support/index.html", "<!-- feature:support-collect -->", "<!-- gone -->"), flags=BUG_ON)
+age_text_case("problem reports on: the section, the email sentence and the new short version", BUG_ON,
+              [BUG_HEADING, BUG_EMAIL_LINE, "Nothing is sent unless you tap <strong>Send report</strong>.",
+               "It asks for an email address only if you choose to add one to a problem report, so we can reply.",
+               "to send a problem report when you choose to send one", "Last updated 1 January 2027."],
+              [OLD_NEVER_EMAIL, "your email address or your phone number, because it has no use for any of them"])
+age_text_case("problem reports off: today's page, word for word", OFF,
+              [OLD_NEVER_EMAIL, "name, your email address or your phone number, because it has no use for any of them.",
+               "Last updated 25 November 2026."],
+              [BUG_HEADING, "problem report"])
+age_text_case("problem reports on, age screen on: children section names the optional email", {**BUG_ON, "age_screen": True},
+              ["apart from the optional email address in a problem report, nothing else in the game asks"], [])
+_wording_case("problem reports on: support page says an email identifies you only if you add one",
+              lambda: (lambda t: "unless you send a problem report and choose to add your email address" in t
+                       and "Very little, and nothing that identifies you." not in t
+                       and "A problem report you sent is not on your device" in t
+                       and 'href="../privacy/"' in t)(support_text(BUG_ON)))
+_wording_case("problem reports off: support page unchanged",
+              lambda: (lambda t: "Very little, and nothing that identifies you." in t
+                       and "problem report" not in t)(support_text(OFF)))
+game_case("main ships problem reports, switch is off", (False, False, False, False, False, True), OFF, True)
+game_case("switch is on for problem reports, main does not have them", (False, False, False, False, False, False),
+          BUG_ON, True)
+game_case("problem reports on both sides", (False, False, False, False, False, True), BUG_ON, False)
+half_bug_case("bug_report_seam.dart on main but main.dart makes no BugReportService: refuse to guess", "seam-only")
+half_bug_case("main.dart makes a BugReportService but no bug_report_seam.dart: refuse to guess", "main-only")
 
 # ---- 18.6 / 18.6b: country sheets (all 195 roster countries) ----------------
 @_named_case("sheet186")
@@ -5305,6 +5381,7 @@ def _check_sheets_i18n() -> None:
         "sheetNoteMaizeWheatGtCereal": "Weizen stammt aus 2022, Mais und Getreide aus 2023.",
         "sheetNoteWheatGtCereal": "Weizen stammt aus 2022, Getreide aus 2023.",
         "sheetNoteFemaleShareBelow40": "Ein hoher Anteil männlicher Arbeitsmigranten senkt den Frauenanteil unter 40 %.",
+        "sheetUndatedEdition": "Ausgabe {edition}, ohne Jahresangabe",
     }
     assert set(de_sheet_fixture) == set(site_i18n.SHEET_KEYS)
 
