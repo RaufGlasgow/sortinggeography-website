@@ -33,7 +33,8 @@ import { MARKDOWN_PATHS, prefersMarkdown, serveMarkdown } from './pages.js';
 // export of this main module as an entrypoint, so this file exports only the
 // handler (scripts/test_served.mjs caught a constant export breaking start-up).
 import { sendWelcomeEmail, handleWelcomeBacklog, isSignupKey } from './mail.js';
-import { tokenValid } from './token.js';
+import { tokenValid, secretsEqual } from './token.js';
+import { handleBugReport, handleBugHealth, handleBugPending, handleBugScreenshot, handleBugAck } from './bug.js';
 import { withSecurityHeaders, handleCspReport } from './security.js';
 
 export default {
@@ -50,6 +51,11 @@ async function route(request, env, ctx) {
     if (url.pathname === '/api/csp-report') {
       if (request.method === 'POST') return handleCspReport(request);
       return new Response('Method not allowed', { status: 405 });
+    }
+
+    // Player bug reports from the app, and the Mac's pull of them (src/bug.js).
+    if (url.pathname === '/api/bug' || url.pathname.startsWith('/api/bug/')) {
+      return routeBug(request, env, url.pathname);
     }
 
     if (url.pathname === '/api/subscribe') {
@@ -100,6 +106,19 @@ async function route(request, env, ctx) {
     return serveAsset(request, env, Date.now());
 }
 
+function routeBug(request, env, path) {
+  const m = request.method;
+  const notAllowed = () => new Response('Method not allowed', { status: 405 });
+  if (path === '/api/bug') return m === 'POST' ? handleBugReport(request, env) : notAllowed();
+  if (path === '/api/bug/health') return m === 'GET' ? handleBugHealth(env) : notAllowed();
+  if (path === '/api/bug/pending') return m === 'GET' ? handleBugPending(request, env) : notAllowed();
+  if (path === '/api/bug/ack') return m === 'POST' ? handleBugAck(request, env) : notAllowed();
+  if (path.startsWith('/api/bug/screenshot/')) {
+    return m === 'GET' ? handleBugScreenshot(request, env, path.slice('/api/bug/screenshot/'.length)) : notAllowed();
+  }
+  return new Response(JSON.stringify({ success: false, error: 'Not found' }),
+    { status: 404, headers: { 'Content-Type': 'application/json' } });
+}
 
 // The signup (18.5 review E1). Before the Resend key goes in, the route must
 // not let anyone use hello@ to mail an inbox over and over:
@@ -231,13 +250,6 @@ function unsubscribePage(message, success, confirmAction = null) {
   <p><a href="/">Back to Sorting Geography</a></p>
 </div>
 </body></html>`;
-}
-
-function secretsEqual(a, b) {
-  if (!a || !b || a.length !== b.length) return false;
-  let diff = 0; // constant time over equal lengths
-  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
 }
 
 async function handleExport(request, env) {

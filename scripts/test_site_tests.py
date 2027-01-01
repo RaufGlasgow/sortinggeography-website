@@ -216,6 +216,7 @@ class SiteTestsRunnerTests(unittest.TestCase):
             "test_launch.mjs",
             "test_email.mjs",
             "test_security.mjs",
+            "test_bug.mjs",
             "test_served.mjs",
             "test_agent_ready.mjs",
             "test_checks.py",

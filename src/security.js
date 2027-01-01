@@ -59,7 +59,8 @@ export function withSecurityHeaders(response) {
 export const CSP_REPORT_LOG_CHARS = 2000;
 export const REPORT_MAX_BYTES = 8192;
 
-async function readCapped(request, max) {
+// Also used by src/bug.js for bug reports and acks.
+export async function readCapped(request, max) {
   if (!request.body) return '';
   const reader = request.body.getReader();
   const chunks = [];

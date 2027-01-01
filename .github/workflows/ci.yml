@@ -236,6 +236,7 @@ jobs:
           node --check src/worker.js
           node --check src/pages.js
           node --check src/launch.js
+          node --check src/bug.js
           node --check countdown.js
 
       - name: The launch flips before, at and after the moment
@@ -246,6 +247,9 @@ jobs:
 
       - name: Security headers on every response, and a CSP that allows only what the site loads (Story 18.10)
         run: node --test scripts/test_security.mjs
+
+      - name: Player bug reports are stored, refused when bad, and pulled only with the Mac's token (1.0.4)
+        run: node --test scripts/test_bug.mjs
 
       # The real worker (workerd + HTMLRewriter, local only: no account, no
       # deploy) serves every page; each must be its source minus its comments.

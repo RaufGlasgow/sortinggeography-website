@@ -54,3 +54,20 @@ DAILY_SEND_CAP = "90"
 binding = "LAUNCH_EMAILS"
 id = "8532058e502645b2bcb300ada76a7caf"
 preview_id = "5cbcd0ed30314ec48c662971bed1febc"
+
+# Player bug reports from the app (1.0.4, POST /api/bug, src/bug.js): at most 5
+# a minute from one IP. The app keeps a refused report queued and tries again
+# later, so nothing is lost. src/bug.js refuses reports (503) without it.
+[[ratelimits]]
+name = "BUG_LIMIT"
+namespace_id = "1002"
+simple = { limit = 5, period = 60 }
+
+# Bug reports and their screenshots, 90 days each, until the Mac pulls them,
+# opens the GitHub issues with its own signed-in gh, and acknowledges them.
+# Placeholder ids until `wrangler kv namespace create BUG_REPORTS` (and
+# `--preview`) has been run; the deploy step fills them in.
+[[kv_namespaces]]
+binding = "BUG_REPORTS"
+id = "REPLACE_WITH_BUG_REPORTS_KV_ID"
+preview_id = "REPLACE_WITH_BUG_REPORTS_KV_PREVIEW_ID"

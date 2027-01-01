@@ -27,3 +27,13 @@ export async function tokenValid(email, token, secret) {
   for (let i = 0; i < want.length; i += 1) diff |= want.charCodeAt(i) ^ token.charCodeAt(i);
   return diff === 0;
 }
+
+// Constant time over equal lengths. Missing or empty on either side is false,
+// so an unset secret never matches a missing key. Used by the e-mail export
+// (src/worker.js) and the bug report routes (src/bug.js).
+export function secretsEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
