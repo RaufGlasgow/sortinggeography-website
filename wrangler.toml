@@ -65,9 +65,8 @@ simple = { limit = 5, period = 60 }
 
 # Bug reports and their screenshots, 90 days each, until the Mac pulls them,
 # opens the GitHub issues with its own signed-in gh, and acknowledges them.
-# Placeholder ids until `wrangler kv namespace create BUG_REPORTS` (and
-# `--preview`) has been run; the deploy step fills them in.
+# Created 2027-01-01 (wrangler kv namespace create BUG_REPORTS [--preview]).
 [[kv_namespaces]]
 binding = "BUG_REPORTS"
-id = "REPLACE_WITH_BUG_REPORTS_KV_ID"
-preview_id = "REPLACE_WITH_BUG_REPORTS_KV_PREVIEW_ID"
+id = "d26e15cb49c34a52b57db80e1b0851c4"
+preview_id = "9505bbe62fe14213a4c7895e20729dc6"
